@@ -25,12 +25,29 @@ Every check reports `NO_DATA` when the carrier holds no servable data for the nu
 
 | Check | United States | Canada | United Kingdom |
 | --- | --- | --- | --- |
-| Phone Trust: SIM swap (`simSwappedRisk`) | Live | `NO_DATA` | Live |
+| Phone Trust: SIM swap (`simSwappedRisk`) | Live | Live | Live |
 | Phone Trust: call forwarding (`forwardingRisk`) | `NO_DATA` | `NO_DATA` | Live |
 | Phone Ownership | Live | `NO_DATA` | Live |
 | Carrier Age Gate | `NO_DATA` | `NO_DATA` | Live |
 
-Coverage also varies by carrier within a country. Some carriers don't release data for every number, so expect some `NO_DATA` answers even where a check is live. Treat `NO_DATA` as "no signal", not as a failure, and design your flow so it degrades gracefully.
+### Which carriers are covered
+
+"Live" means the check runs on that country's major mobile networks:
+
+- **United States:** AT&T, T-Mobile and Verizon, about 98% of US mobile subscriptions. Numbers on other networks, such as UScellular, return `NO_DATA`.
+- **Canada:** SIM swap runs on Bell, Rogers and Telus. Phone Ownership is pending carrier approval and returns `NO_DATA` until then.
+
+### Numbers that usually return no data
+
+Even on a covered network, some numbers have no subscriber record the carrier can check:
+
+- **Smaller mobile brands (MVNOs)**, such as Mint Mobile. These brands run on a major network, but the brand holds the customer relationship, so the network usually has no record of who owns the number. Results can vary by brand.
+- **Business lines**, where the account belongs to a company rather than a person.
+- **Prepaid SIMs** that aren't registered to a named person.
+
+For these numbers Phone Ownership usually comes back `NO_DATA` (scores of `-1`). `NO_DATA` means the carrier had nothing to compare against, so the result is unknown. It is not a mismatch. A `NO_MATCH` (a score of `0`) is different: the carrier holds the subscriber's details and they don't match what was sent.
+
+Treat `NO_DATA` as "no signal", not as a failure, and design your flow so it degrades gracefully. For example, rely on your other checks, such as ID verification and liveness, when a carrier check returns `NO_DATA`.
 
 Every check reports `ERROR` when the phone data provider rejected the request. The check did not run and is not billed. `ERROR` never counts against the applicant either: Phone Trust returns `tripped: false`, and `statusMessage` is `"Phone provider rejected the request"`. Treat it as "no signal".
 
