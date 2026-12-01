@@ -13,7 +13,7 @@ Asks the subscriber's mobile carrier how well a name, and optionally an address 
 Only the **name score** decides the outcome. Address and date-of-birth scores are returned for information.
 
 <Note>
-Carrier coverage varies by country. Where the carrier route is not live the outcome is `NO_DATA`. US and UK numbers return live data today; Canadian numbers return `NO_DATA`. See [coverage](/api-reference/carrier-intelligence/overview#outcomes-and-coverage).
+Carrier coverage varies by country. Where the carrier route is not live the outcome is `NO_DATA`. US and UK numbers return live data today; Canadian numbers return `NO_DATA` while Canadian carrier approval is pending. Numbers on smaller mobile brands (MVNOs) such as Mint Mobile, business lines, and unregistered prepaid SIMs usually return `NO_DATA`, because the carrier has no subscriber record to match against. See [which numbers usually return no data](/api-reference/carrier-intelligence/overview#numbers-that-usually-return-no-data).
 </Note>
 
 If the phone data provider rejects the request, `outcome` is `ERROR`: the check did not run and is not billed. `ERROR` doesn't block the applicant; treat it as "no signal".
