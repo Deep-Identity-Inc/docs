@@ -62,6 +62,8 @@ Currently supported steps: `ID_VERIFICATION`, `FACE_LIVENESS`, `AGE_ESTIMATION`,
 | `PHONE_VERIFICATION` | Verify the applicant by comparing a spoken phrase during a phone call |
 | `E_SIGNATURE` | Collect legally binding electronic signatures with an existing DeepSign template. Hosted workflows only: it can't be run through the Workflow Runner API |
 
+Consent recorded by the `CONSENT` and `FACE_LIVENESS_CONSENT_SETTINGS` steps is returned on the session as [`consents`](/api-reference/sessions/retrieve-session#consents-object).
+
 Steps without a section under [Step Configuration](#step-configuration) take their defaults when you omit `config`. The [OpenAPI spec](/api-reference/openapi-spec) lists every setting each step accepts.
 
 ### Step Configuration

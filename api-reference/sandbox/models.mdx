@@ -35,6 +35,7 @@ Returns a `VERIFIED` session with every possible field populated. Use this to va
 - `bank_statement_request_id`
 - `location`, `submitted_at`, `meta_data`
 - Full `uploads` (primary, secondary, and tertiary IDs, selfies, custom prompt)
+- `consents` with a face liveness consent entry
 - Complete `analysis_data` with all sub-objects
 - `user` (applicant profile) and `sender_user` (session creator profile)
 
@@ -105,7 +106,17 @@ Returns a `VERIFIED` session with every possible field populated. Use this to va
       "selfie_front": true,
       "selfie_right": true,
       "selfie_left": true,
-      "hold_up_3_fingers": true
+      "hold_up_3_fingers": true,
+      "face_liveness_consent_signature": true
+    },
+    "consents": {
+      "face_liveness": {
+        "consented": true,
+        "consented_at": "2025-01-14T10:00:00.000Z",
+        "legal_name": "Jane Doe",
+        "ip_address": "203.0.113.24",
+        "signature_uploaded": true
+      }
     },
     "analysis_data": {
       "id_analysis_data": {
