@@ -90,6 +90,7 @@ response = requests.get(
 | `deep_sign_id` | string | Associated e-sign ID |
 | `face_liveness_session_id` | string | Face liveness session ID |
 | `uploads` | object | Boolean flags for each uploaded document type |
+| `consents` | object | Consent the applicant gave or declined, keyed by the step that collected it (see below). Omitted when the session has no consent step |
 | `analysis_data` | object | Verification analysis results (see below) |
 | `meta_data` | object | Applicant submission metadata |
 
@@ -197,6 +198,31 @@ Reason codes:
   }
 }
 ```
+
+### `consents` object
+
+Each workflow step that asks the applicant for consent records the outcome here. The key names the step:
+
+| Key | Recorded by |
+|-----|-------------|
+| `consent` | The `CONSENT` step |
+| `face_liveness` | The `FACE_LIVENESS_CONSENT_SETTINGS` step |
+| `credit_check` | The credit check step |
+
+Each entry has these fields. A field is omitted when the step did not record it.
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `consented` | boolean | `true` when the applicant agreed, `false` when they declined |
+| `consented_at` | string | ISO 8601 timestamp of the applicant's answer |
+| `legal_name` | string | The legal name the applicant typed. Omitted on a decline |
+| `ip_address` | string | The applicant's IP address when they answered |
+| `consent_text` | string | The consent wording shown to the applicant |
+| `signature_uploaded` | boolean | Whether the applicant drew a signature |
+| `authorize_credit_check` | boolean | `credit_check` only. The applicant authorized the credit check |
+| `accept_privacy_policy` | boolean | `credit_check` only. The applicant accepted the privacy policy |
+
+The signature image is not part of this object. When `signature_uploaded` is `true`, download it from `resource_links`, where it is listed as `consent_consentSignature` for the `CONSENT` step and `faceLiveness_consentSignature` for the face liveness consent. The matching flags in `uploads` are `consent_consent_signature` and `face_liveness_consent_signature`.
 
 ### `analysis_data` object
 
@@ -442,7 +468,17 @@ Both `user` (the applicant) and `sender_user` (the session creator) share the sa
       "selfie_left": true,
       "faceliveness": true,
       "hold_up_3_fingers": true,
+      "face_liveness_consent_signature": true,
       "pdf_summary": true
+    },
+    "consents": {
+      "face_liveness": {
+        "consented": true,
+        "consented_at": "2025-01-15T10:36:00.000Z",
+        "legal_name": "John Doe",
+        "ip_address": "203.0.113.24",
+        "signature_uploaded": true
+      }
     },
     "analysis_data": {
       "created_at": "2025-01-15T10:43:00.000Z",
@@ -818,6 +854,7 @@ Both `user` (the applicant) and `sender_user` (the session creator) share the sa
     "secondary_id_front": "https://s3.amazonaws.com/...",
     "secondary_id_back": "https://s3.amazonaws.com/...",
     "pdf_summary": "https://s3.amazonaws.com/...",
+    "faceLiveness_consentSignature": "https://s3.amazonaws.com/...",
     "selfie_front": "https://s3.amazonaws.com/...",
     "faceliveness": "https://s3.amazonaws.com/...",
     "tertiary_id_front": "https://s3.amazonaws.com/...",
