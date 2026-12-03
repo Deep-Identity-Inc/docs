@@ -54,7 +54,7 @@ DocumentScannerScreen(
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `client` | `DeepIDVClient` | required | |
-| `documentType` | `DocumentType` | required | `DRIVERS_LICENSE`, `ID_CARD` or `PASSPORT`. Decides front-and-back or front only. `AUTO` isn't accepted by capture screens. |
+| `documentType` | `DocumentType` | required | `DRIVERS_LICENSE`, `ID_CARD` or `PASSPORT`. Decides front-and-back or front only. Don't pass `AUTO`: capture screens need the type up front. |
 | `documentCamera` | `DocumentCamera?` | `null` | `FRONT` or `BACK` for this screen; `null` uses `DeepIDVConfig.documentCamera`. |
 | `onResult` | `(Result<DocumentScanResult>) -> Unit` | required | Called once. |
 | `modifier` | `Modifier` | `Modifier` | Applied to the screen. |

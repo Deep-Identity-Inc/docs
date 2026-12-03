@@ -50,5 +50,5 @@ You can let `DeepIDVWorkflowScreen` create a session from the app (`WorkflowSess
 - Requests that fail with `429`, a `5xx`, a network error or a timeout are retried with exponential backoff. Requests that fail for any other reason are not retried automatically.
 
 <Note>
-  **Android difference.** Liveness and re-verification uploads use the SDK's upload timeout (`uploadTimeout`) and retry server errors. iOS sends them once. What the user sees is the same.
+  **On Android.** Liveness and re-verification uploads use the SDK's upload timeout (`uploadTimeout`) and retry server errors. iOS sends them once. What the user sees is the same.
 </Note>

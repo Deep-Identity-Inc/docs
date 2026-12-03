@@ -134,7 +134,7 @@ This guide takes you from an empty app to a verification your backend can act on
     The screen runs every step in the workflow, shows retries when a photo can't be used, and ends on a short thank-you screen before `onResult` fires. Give it the whole screen, in its own destination, and remove it when `onResult` fires: a finished run draws nothing.
 
     <Note>
-      **Android differences.** The run survives rotation without opening the session twice. If the user leaves the screen mid-run (back, or your app navigates away), `onResult` reports `CANCELLED` once. If Android kills your app's process, nothing is reported. Keep the session ID and continue with `WorkflowSessionSource.Resume`, as the snippet does. See [Resuming](/integrate/sdks/android/workflows/resuming).
+      **On Android.** The run survives rotation without opening the session twice. If the user leaves the screen mid-run (back, or your app navigates away), `onResult` reports `CANCELLED` once. If Android kills your app's process, nothing is reported. Keep the session ID and continue with `WorkflowSessionSource.Resume`, as the snippet does. See [Resuming](/integrate/sdks/android/workflows/resuming).
     </Note>
   </Step>
   <Step title="Receive the decision">

@@ -59,12 +59,13 @@ The screen has no `language` parameter: it uses `client.config.language`.
 | Deciding | **Checking it's you** · This can take a few seconds | |
 | Error | **That didn't work**, with **Try again** and **Close** | Network and capture errors. **Try again** repeats only the call that failed. |
 | Camera refused | **That didn't work**, with **Open Settings** and **Try again** | A close button is shown too. |
+| Camera refused, no retry left | **We couldn't continue**, with **Open Settings** and **Close** | No close button. |
 | Can't continue | **We couldn't continue**, with **Close** | |
 
 The close button ends it with a failure, kind `CANCELLED`. So does back while it gets ready, captures, sends or decides, and so does removing the screen before an outcome. On an error screen, back does what **Close** does and reports that error.
 
 <Note>
-  **On Android.** When the user refuses the camera, the screen offers **Open Settings** first and **Try again** second, because a refused permission stays refused on Android. A rotation never cancels and never repeats a call: mid-upload or mid-decision, nothing is sent twice; mid-capture, the camera restarts for the same attempt. Removing the screen mid-run reports `CANCELLED` once, and no call outlives the screen. If Android kills your app's process, nothing is reported. Uploads use the SDK's upload timeout and retry server errors; iOS sends them once. On iOS this screen is `client.makeReVerifyView`.
+  **On Android.** When the user refuses the camera, the screen offers **Open Settings** first, then **Try again** (or **Close** when no retry is left), because a refused permission stays refused on Android. A rotation never cancels and never repeats a call: mid-upload or mid-decision, nothing is sent twice; mid-capture, the camera restarts for the same attempt. Removing the screen mid-run reports `CANCELLED` once, and no call outlives the screen. If Android kills your app's process, nothing is reported. Uploads use the SDK's upload timeout and retry server errors; iOS sends them once. On iOS this screen is `client.makeReVerifyView`.
 </Note>
 
 ## Results
