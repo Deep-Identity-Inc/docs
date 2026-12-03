@@ -1,0 +1,82 @@
+---
+title: Failures and retries
+description: "Typed workflow failures in the Android SDK: why a step's attempt failed, why a run ended, and what the SDK already retries for you."
+---
+
+Failures are typed, so you branch on them without parsing strings.
+
+- **`WorkflowFailure`**: why a step's most recent attempt failed. It's on every step outcome (`run.steps[i].failure`), both while the step can still be retried and once it can't.
+- **`WorkflowSessionFailure`**: why a run ended without being submitted. It's on `run.sessionFailure`.
+
+## What the SDK does for you
+
+In `DeepIDVWorkflowScreen`, a failed attempt with attempts left shows a retry screen and redoes only what failed:
+
+| Failure | What the user does next |
+|---|---|
+| The selfie had no face, several faces, or didn't match the ID | Retakes the selfie only |
+| The document type isn't accepted by the workflow | Back to the document picker for that document |
+| The document couldn't be read or recognized | Captures the same document type again |
+| Liveness didn't pass, or didn't match the ID | Repeats the liveness check, with the reason shown |
+
+The retry screen names the problem (for example **We couldn't read your ID**), gives advice, shows the attempts left, and offers **Try again** and **Cancel**.
+
+You only handle failures yourself when the run ends.
+
+## `WorkflowFailure`
+
+| Field | Meaning |
+|---|---|
+| `code` | The specific cause (below). |
+| `category` | `DOCUMENT`, `SELFIE`, `FACE_MATCH`, `LIVENESS` or `OTHER`. |
+| `userAction` | `RETAKE_DOCUMENT`, `USE_DIFFERENT_DOCUMENT`, `RETAKE_SELFIE`, `RETRY_LIVENESS`, `RETRY_STEP` or `NONE`. |
+| `isRetryable` | Whether the step can still be submitted again. `false` once attempts run out. |
+| `slot` | Which document (`WorkflowDocumentSlot.PRIMARY`, `SECONDARY`, `TERTIARY`), when the failure is about one. |
+| `message` | A developer description for logs. Never show it to users. |
+
+| `code` | Meaning |
+|---|---|
+| `ID_FACE_NOT_DETECTED` | No face photo was found on the ID. |
+| `ID_TEXT_NOT_READABLE` | The text on the ID couldn't be read. |
+| `DOCUMENT_TYPE_NOT_ACCEPTED` | The workflow doesn't accept this type of document. |
+| `DOCUMENT_TYPE_UNRECOGNIZED` | The document couldn't be recognized as the selected type. |
+| `DOCUMENT_TYPE_LOW_CONFIDENCE` | The document type was recognized with too little confidence. |
+| `SELFIE_FACE_NOT_DETECTED` | No face was found in the selfie. |
+| `SELFIE_MULTIPLE_FACES` | More than one face was found in the selfie. |
+| `SELFIE_ID_FACE_MISMATCH` | The selfie doesn't match the face on the ID. |
+| `LIVENESS_ID_MISMATCH` | The face in the liveness check doesn't match the ID. |
+| `LIVENESS_FAILED` | The liveness check didn't pass. |
+| `UNKNOWN` | The server couldn't classify the failure. |
+
+## `WorkflowSessionFailure`
+
+| `code` | Meaning |
+|---|---|
+| `ATTEMPTS_EXHAUSTED` | The session ran out of attempts. `stepId` and `failure` say where and why. |
+| `STEP_BLOCKED` | A step failed in a way that can't be retried. |
+| `SESSION_EXPIRED` | The session expired before it was finished. |
+
+```kotlin
+result.onSuccess { run ->
+    val failure = run.sessionFailure ?: return@onSuccess showSubmitted()
+    when (failure.code) {
+        WorkflowSessionFailure.Code.ATTEMPTS_EXHAUSTED -> {
+            Log.i("deepidv", "Out of attempts at ${failure.stepId?.value}: ${failure.failure?.code?.value}")
+            showContactSupport()
+        }
+        WorkflowSessionFailure.Code.SESSION_EXPIRED -> startNewSession()
+        else -> showContactSupport()
+    }
+}
+```
+
+## Rules for robust code
+
+- **Codes are open sets.** `WorkflowFailure.Code`, `WorkflowSessionFailure.Code` and `ApiErrorCode` are value classes, not enums. A newer server can send a code this SDK version doesn't know; it arrives in `value`. Always keep an `else` branch.
+- **Prefer `category` and `userAction`** for decisions. They're small and stable.
+- **Don't show `message`** to users. Write your own copy from `code` or `userAction`.
+- Scores and thresholds aren't exposed to the app.
+
+<Note>
+  **On Android.** A malformed `failure` or `step_id` field in a workflow response is read as `null` instead of failing the request, so an advisory field never ends a user's run. iOS fails the request instead.
+</Note>

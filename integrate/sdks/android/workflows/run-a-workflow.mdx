@@ -1,0 +1,206 @@
+---
+title: Run a workflow
+description: "Show DeepIDVWorkflowScreen to run a verification workflow: create, run or resume a session, and what the user sees at each step."
+---
+
+`DeepIDVWorkflowScreen` runs a workflow you built in the [Admin Console](/workflows/workflows) against one session, step by step, and reports one result when the user is done.
+
+Supported steps: **ID verification** (one, two or three documents) and **face liveness**. A workflow with any other step fails with `VALIDATION` before the camera opens.
+
+## Three ways to start
+
+`DeepIDVWorkflowScreen` takes a `WorkflowSessionSource`. Pass `onResult` by name or as a trailing lambda.
+
+<Tabs>
+  <Tab title="Session from your backend (recommended)">
+    Your backend creates the session with [Create workflow session](/api-reference/workflow-runner/create-workflow-session) and passes the app its ID.
+
+    ```kotlin
+    DeepIDVWorkflowScreen(
+        client = client,
+        source = WorkflowSessionSource.Existing(sessionId),
+    ) { result ->
+        // handle the result
+    }
+    ```
+
+    The session must be new: one that has started or finished fails with `CONFLICT`. To continue a started session, resume it. `DeepIDVWorkflowScreen(client = client, sessionId = sessionId)` is shorthand for `Existing`.
+
+    If your app can show the screen again after Android kills its process, pass `WorkflowSessionSource.Resume(sessionId)` instead. It runs the session whether or not it has started.
+  </Tab>
+  <Tab title="Let the screen create it">
+    The screen creates the session from the app. The user's details are sent from the device.
+
+    ```kotlin
+    DeepIDVWorkflowScreen(
+        client = client,
+        source = WorkflowSessionSource.Create(
+            workflowId = "YOUR_WORKFLOW_ID",
+            user = WorkflowUser(
+                email = "jane.doe@example.com",
+                firstName = "Jane",
+                lastName = "Doe",
+                phone = "+14155552671",    // optional, E.164
+                externalId = "user_12345", // optional, your own ID
+            ),
+            expiresInHours = null,         // optional, 1 to 8760; null keeps the workflow's default
+        ),
+    ) { result ->
+        // handle the result
+    }
+    ```
+
+    `DeepIDVWorkflowScreen(client = client, workflowId = …, user = …)` is shorthand for `Create`.
+  </Tab>
+  <Tab title="Resume a session">
+    Continue a session that didn't finish. See [Resuming](/integrate/sdks/android/workflows/resuming).
+
+    ```kotlin
+    DeepIDVWorkflowScreen(
+        client = client,
+        source = WorkflowSessionSource.Resume(sessionId),
+    ) { result ->
+        // handle the result
+    }
+    ```
+  </Tab>
+</Tabs>
+
+Every overload also takes `documentCamera` to choose the camera for this screen only. See [Camera](/integrate/sdks/android/camera).
+
+### Sessions from your backend
+
+Creating the session on your backend keeps the user's details on your server, ties the session to a signed-in user, and lets your [proxy](/integrate/sdks/android/proxy-mode) refuse requests for anyone else's session.
+
+```mermaid
+sequenceDiagram
+    participant App
+    participant Backend as Your backend
+    participant API as deepidv
+    App->>Backend: start verification
+    Backend->>API: POST /v1/workflows/{id}/sessions
+    API-->>Backend: session_id
+    Backend-->>App: session_id
+    App->>App: DeepIDVWorkflowScreen(source = Resume(session_id))
+    API-->>Backend: webhook: session.status.verified / rejected
+```
+
+## Show it full screen
+
+The screen fills the space you give it and runs the camera. Give it the whole screen, in its own destination, and remove it from `onResult`. Keep the flag that shows it in `rememberSaveable`, so it survives rotation.
+
+```kotlin
+@Composable
+fun VerifyDestination(client: DeepIDVClient, sessionId: String) {
+    var isVerifying by rememberSaveable { mutableStateOf(false) }
+
+    if (isVerifying) {
+        DeepIDVWorkflowScreen(
+            client = client,
+            // Resume, so a screen shown again after process death continues the session.
+            source = WorkflowSessionSource.Resume(sessionId),
+        ) { result ->
+            isVerifying = false
+            // handle the result
+        }
+    } else {
+        // Use your app's own button here.
+        Box(Modifier.clickable { isVerifying = true }.padding(16.dp)) {
+            BasicText("Verify your identity")
+        }
+    }
+}
+```
+
+```kotlin View-based apps
+class VerifyActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val sessionId = requireNotNull(intent.getStringExtra("sessionId"))
+        setContentView(
+            ComposeView(this).apply {
+                setContent {
+                    DeepIDVWorkflowScreen(
+                        client = client, // your app's single DeepIDVClient
+                        source = WorkflowSessionSource.Resume(sessionId),
+                    ) { result ->
+                        // handle the result
+                        finish()
+                    }
+                }
+            },
+        )
+    }
+}
+```
+
+The SDK ships no `Fragment` or `View` wrapper: host the screen in a `ComposeView`. In a `ComponentActivity` or a `Fragment`, the screen finds the `ViewModelStoreOwner` that keeps the run alive across rotation.
+
+<Note>
+  **On Android.** The run survives rotation: the session isn't opened twice, and the step in progress isn't restarted or sent again. Leaving the screen mid-run (back, your app navigating away, or removing it from composition) reports `CANCELLED` once. The SDK makes no call to abandon the session; it stays open until it expires. Back on an error screen does what **Close** does, and back while photos are being sent is ignored. If Android kills your app's process, nothing is reported, and the screen starts over from its source when it's shown again. Keep the session ID and show it again with `WorkflowSessionSource.Resume`. A finished run draws nothing, so don't navigate back to it.
+</Note>
+
+The client and source are read once, when the run starts. To start a different run in the same place, wrap the screen in `key(source) { … }`. Changing the key removes the old screen, so a run in progress reports `CANCELLED` first.
+
+## What the user sees
+
+| Moment | Screen | Notes |
+|---|---|---|
+| Opening | **Preparing your verification** | Creates, starts or resumes the session, and reads its steps. A resumed session opens here too. |
+| ID verification | Document picker, then the [document camera](/integrate/sdks/android/document-capture), then the [selfie](/integrate/sdks/android/selfie) | The picker lists only the document types the workflow accepts, and is skipped when it accepts just one. Cards are captured front and back unless the workflow marks the type front-only; passports are always front-only. A second or third document repeats the picker. |
+| Sending | **Verifying your identity** | Shows the ID and selfie just taken while the photos upload. |
+| A check fails | Retry screen with the attempts left | The SDK retakes only what failed: the selfie, or the document with the same type, or returns to the picker if the type isn't accepted. See [Failures](/integrate/sdks/android/workflows/failures). |
+| Face liveness | The [liveness check](/integrate/sdks/android/face-liveness) | |
+| Re-reading | **Picking up where you left off** | Shown when the screen reads the session again, for example after **Try again** on an error, or when deepidv says the session is at a different step. |
+| Finishing | **Finishing up** | Confirms the finished run with deepidv. |
+| Done | **Thanks, you're done** | The same whatever the decision, so it never tells the user whether they passed. Closes after 3 seconds or with **Done**, then `onResult` fires. |
+| Error | Error screen | Network and server errors offer **Try again**, which continues from the current step. |
+
+To skip the closing screen and return to your app straight away, set `showsCompletionScreen` to `false` in [`DeepIDVConfig`](/integrate/sdks/android/reference/configuration).
+
+## Handle the result
+
+`onResult` fires exactly once, with a `Result<WorkflowRunResult>`. A failure is always a `DeepIDVException`.
+
+```kotlin
+DeepIDVWorkflowScreen(
+    client = client,
+    source = WorkflowSessionSource.Resume(sessionId),
+) { result ->
+    result
+        .onSuccess { run ->
+            val failure = run.sessionFailure
+            if (failure != null) {
+                // The run ended without being submitted, e.g. attempts ran out.
+                showMessage(failure.code)
+            } else {
+                showSubmittedScreen() // the decision arrives on your backend
+            }
+        }
+        .onFailure { error ->
+            when ((error as? DeepIDVException)?.kind) {
+                DeepIDVException.Kind.CANCELLED -> Unit // the user closed it
+                DeepIDVException.Kind.CAMERA_PERMISSION_DENIED -> showCameraHelp()
+                else -> showGenericError()
+            }
+        }
+}
+```
+
+- A success means the run ended normally: submitted, or out of attempts (`sessionFailure` is set).
+- A failure is for errors: network, permissions, cancellation, a session that can't run.
+
+Details: [Results and the decision](/integrate/sdks/android/workflows/results), [Failures](/integrate/sdks/android/workflows/failures), [Errors](/integrate/sdks/android/reference/errors).
+
+## Headless session calls
+
+To inspect or drive a session without UI, call these `suspend` functions on the client:
+
+| Method | Does |
+|---|---|
+| `createWorkflowSession(workflowId, user, expiresInHours)` | Creates a session (prefer your backend). |
+| `startWorkflowSession(sessionId)` | Starts it. |
+| `resumeWorkflowSession(sessionId)` | Returns where an unfinished session stands. |
+| `fetchWorkflowState(sessionId)` | Reads the state of any session, finished or not. Read-only and safe to poll. |
+
+Each returns a `WorkflowExecutionState` (or `WorkflowSession` for create) with the steps, their status, attempts left and failures. `attemptsRemaining` is `null` when attempts are unlimited.

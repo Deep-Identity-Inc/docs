@@ -1,0 +1,113 @@
+---
+title: Document capture
+description: "Guided capture of ID cards, driver's licenses and passports in the Android SDK: document recognition, automatic capture, manual fallback, and the photo that gets uploaded."
+---
+
+The document camera guides the user to a sharp, glare-free photo of their ID and takes it automatically. It's the first part of every ID verification step in a [workflow](/integrate/sdks/android/workflows/run-a-workflow), and it's also available on its own as `DocumentScannerScreen`.
+
+## What it does
+
+| Capability | Workflows | `DocumentScannerScreen` |
+|---|---|---|
+| Guidance: move closer, fit in frame, reduce glare, turn to landscape, hold still | ✓ | ✓ |
+| Automatic capture once the card is steady | ✓ | ✓ |
+| Manual shutter if auto-capture hasn't fired (after 8 s with a card in view, 15 s at most) | ✓ | ✓ |
+| Front then back for cards; front only for passports | ✓ | ✓ |
+| **Recognizes the document** and shows its name ("Ontario Driver's License") | ✓ | — |
+| Waits while a card is **upside down** | ✓ | — |
+| Asks for a different ID when the card isn't the type chosen (**"This looks like a passport"**) | ✓ | — |
+| Never auto-captures a **health card** | ✓ | — |
+| Passport photo page captured once steady for 1.5 s | ✓ | — |
+| Photo cut to the on-screen frame, up to 12 MP | ✓ | ✓ |
+
+Recognition runs on deepidv's servers during capture and needs a workflow session, so it's only in workflows. If recognition isn't reachable (for example, a [proxy](/integrate/sdks/android/proxy-mode) that doesn't forward `/id-capture/detect`), capture carries on with the on-device checks. It never blocks capture.
+
+To turn recognition off, set `usesDocumentClassifier` to `false` in [`DeepIDVConfig`](/integrate/sdks/android/reference/configuration).
+
+## In a workflow
+
+Nothing to add: `DeepIDVWorkflowScreen` shows the document picker (only the types the workflow accepts), then the camera, for each document the workflow asks for. See [Screens and states](/integrate/sdks/android/document-capture-screens) for everything the user can see.
+
+## On its own: `DocumentScannerScreen`
+
+Captures a document, uploads it and returns the fields read from it.
+
+```kotlin
+DocumentScannerScreen(
+    client = client,
+    documentType = DocumentType.DRIVERS_LICENSE,
+    onResult = { result ->
+        result
+            .onSuccess { scan ->
+                Log.d("deepidv", "${scan.fullName} ${scan.documentNumber} ${scan.expirationDate}")
+                Log.d("deepidv", "confidence (0–1): ${scan.confidence}")
+            }
+            .onFailure { error ->
+                val kind = (error as? DeepIDVException)?.kind
+                if (kind != DeepIDVException.Kind.CANCELLED) Log.w("deepidv", "scan failed: $kind")
+            }
+        onDone() // remove the screen
+    },
+)
+```
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `client` | `DeepIDVClient` | required | |
+| `documentType` | `DocumentType` | required | `DRIVERS_LICENSE`, `ID_CARD` or `PASSPORT`. Decides front-and-back or front only. `AUTO` isn't accepted by capture screens. |
+| `documentCamera` | `DocumentCamera?` | `null` | `FRONT` or `BACK` for this screen; `null` uses `DeepIDVConfig.documentCamera`. |
+| `onResult` | `(Result<DocumentScanResult>) -> Unit` | required | Called once. |
+| `modifier` | `Modifier` | `Modifier` | Applied to the screen. |
+
+`documentCamera` comes before `onResult`, and `modifier` after it, so a trailing lambda doesn't compile: pass `onResult` by name.
+
+To let the user choose the type first, show `DocumentTypePicker(onSelect = …)` and pass its choice in. It takes no client, so pass your `DeepIDVConfig.language` as its `language`.
+
+<Note>
+  **On Android.** `onResult` fires once per screen: with the scan, an error, or `CANCELLED` when the user backs out. If your app navigates away from the screen, nothing is reported. The screen keeps nothing across an Activity recreation: after a rotation, the capture starts again from the front.
+</Note>
+
+### `DocumentScanResult`
+
+| Property | Type | Notes |
+|---|---|---|
+| `documentType` | `String` | As read from the document. |
+| `fullName`, `firstName`, `lastName` | `String` | |
+| `dateOfBirth`, `expirationDate` | `String` | As printed; parse with care. |
+| `gender`, `nationality`, `issuingCountry` | `String` | |
+| `documentNumber` | `String` | |
+| `address` | `String?` | |
+| `mrzData` | `String?` | Passports. |
+| `rawFields` | `Map<String, String>` | Every field read. |
+| `confidence` | `Double` | **0 to 1.** |
+| `frontImageKey`, `backImageKey` | `String`, `String?` | Keys of the uploaded photos. |
+
+### Errors
+
+| Kind | When |
+|---|---|
+| `CANCELLED` | The user closed the camera. |
+| `CAMERA_PERMISSION_DENIED` | Camera access is off. The screen also offers **Open Settings**. |
+| `CAPTURE_FAILED` | The camera couldn't start or take a photo. |
+| `NETWORK`, `TIMEOUT`, `SERVICE_UNAVAILABLE` | The upload or scan didn't complete. |
+| `VALIDATION` | The photo was rejected (format or size). |
+
+## The photo that's uploaded
+
+- Taken at the largest size the camera offers, up to 12 MP (4032 × 3024).
+- Cut to the frame drawn on screen, with a small margin, so nothing around the card (such as the face of the person holding it) is uploaded.
+- In workflows, two extra frames taken just before the photo go with it. deepidv reads them only when the photo leaves the expiry date or date of birth unreadable, then deletes them.
+
+## Camera
+
+On a phone, use the back camera (`DocumentCamera.BACK`). On a kiosk or tablet facing the user, use the front camera (`DocumentCamera.FRONT`, the default). If the device lacks the camera you choose, the other one opens. See [Camera](/integrate/sdks/android/camera).
+
+<Note>
+  **On Android.** There is no Center Stage on Android, so there is nothing to turn off. Your app declares the `CAMERA` permission in its manifest; the screen asks the user for it when it opens.
+</Note>
+
+## Related
+
+- [Screens and states](/integrate/sdks/android/document-capture-screens): every screen, what triggers it, and capture guidance for your users
+- [Branding](/integrate/sdks/android/branding): colors and fonts on these screens
+- [Troubleshooting](/integrate/sdks/android/troubleshooting): auto-capture never fires, recognition missing

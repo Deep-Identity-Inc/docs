@@ -1,0 +1,65 @@
+---
+title: Results and the decision
+description: "What WorkflowRunResult tells your app, which session statuses to expect, and why the verification decision must come from your backend."
+---
+
+## Where the decision comes from
+
+```mermaid
+flowchart LR
+    App["App: onResult<br/>(the run is over)"] --> UI[Remove the screen,<br/>show next step]
+    API[deepidv] -- "webhook:<br/>session.status.verified / rejected" --> Backend[Your backend]
+    Backend --> Access[Grant or refuse access]
+    Review[Manual review<br/>in the Admin Console] --> API
+```
+
+- **`onResult` says the run is over.** Use it to move your UI on.
+- **Your backend gets the decision**, from [webhooks](/webhooks/overview) or [Retrieve session](/api-reference/sessions/retrieve-session). Grant access there.
+
+Two reasons the app can't be the source of truth:
+
+1. Code on the user's device can be modified by the user.
+2. The decision can come after the run. Workflows without an automatic decision, and sessions sent to manual review, are decided later in the Admin Console.
+
+## `WorkflowRunResult`
+
+| Property | Type | Meaning |
+|---|---|---|
+| `sessionId` | `String` | The session that ran. |
+| `sessionStatus` | `SessionStatus` | The session's status when the run ended (below). |
+| `sessionProgress` | `SessionProgress` | `PENDING`, `STARTED` or `COMPLETED`. |
+| `steps` | `List<StepOutcome>` | One per workflow step: `stepId`, `status`, `attempts`, and the last `failure` if any. |
+| `sessionFailure` | `WorkflowSessionFailure?` | Set when the run ended without being submitted. See [Failures](/integrate/sdks/android/workflows/failures). |
+
+## `SessionStatus`
+
+The SDK uses the same status words as the API and webhooks.
+
+| Constant | `value` | Meaning |
+|---|---|---|
+| `SessionStatus.SUBMITTED` | `SUBMITTED` | All steps done; the decision is pending (manual review, or checks still running). |
+| `SessionStatus.VERIFIED` | `VERIFIED` | Approved automatically by the workflow. |
+| `SessionStatus.REJECTED` | `REJECTED` | Declined automatically by the workflow. |
+| `SessionStatus.FAILED` | `FAILED` | The run ended without submission (see `sessionFailure`). |
+| `SessionStatus.EXPIRED` | `EXPIRED` | The session expired. |
+| `SessionStatus.PENDING` | `PENDING` | Not started. |
+| `SessionStatus.STARTED` | `STARTED` | The run is underway. |
+| `SessionStatus.COMPLETED` | `COMPLETED` | Finished. |
+
+`SessionStatus` is an open set: it's a value class, not an enum. Compare against the constants and keep an `else` branch for values a newer server may send.
+
+```kotlin
+when (run.sessionStatus) {
+    SessionStatus.VERIFIED, SessionStatus.REJECTED, SessionStatus.SUBMITTED ->
+        showSubmittedScreen() // the same screen: never reveal the decision in the app
+    else -> showTryAgainLater()
+}
+```
+
+<Note>
+  The SDK's closing screen looks the same whatever the decision. Do the same on your own screens unless your product needs to tell users the outcome, and then take it from your backend.
+</Note>
+
+## In the Admin Console
+
+Every run creates one session you can open in the Admin Console, with the photos, the extracted fields, face match and liveness results, and the decision reasons. See [Manual review](/review/manual-review).
