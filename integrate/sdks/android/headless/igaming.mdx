@@ -1,0 +1,128 @@
+---
+title: iGaming checks
+description: "Anti-cheat face deduplication and self-exclusion, VPN detection and IP jurisdiction checks from the Android SDK."
+---
+
+Three checks for gaming and betting apps, each run against a verification session your backend created on a workflow with the matching step (`anti-cheat`, `vpn-detection`, `ip-jurisdiction`).
+
+| Check | Method | Answers |
+|---|---|---|
+| Anti-cheat | `checkAntiCheat(sessionId, image, deviceFingerprint)` | Has this face signed up before? Is it self-excluded? Is it linked to other accounts? Enrolls the face on first sight. |
+| VPN | `checkVPN(sessionId, ipAddress)` | Is the user behind a VPN, proxy or Tor? |
+| Jurisdiction | `checkIPJurisdiction(sessionId, ipAddress)` | Is this IP in a place where you may serve them? |
+
+API reference: [Anti-cheat](/api-reference/igaming/anti-cheat), [VPN detection](/api-reference/igaming/vpn-detection), [IP jurisdiction](/api-reference/igaming/ip-jurisdiction).
+
+## Anti-cheat
+
+```kotlin
+suspend fun screenPlayer(client: DeepIDVClient, context: Context, sessionId: String, selfieJpeg: ByteArray) {
+    val fingerprint = withContext(Dispatchers.IO) { DeviceFingerprint.current(context) }
+    val result = client.checkAntiCheat(
+        sessionId = sessionId,
+        image = FileInput.Bytes(selfieJpeg),
+        deviceFingerprint = fingerprint, // optional
+    )
+    when (result.action) {
+        AntiCheatResult.Action.Block -> endSignup()
+        AntiCheatResult.Action.ManualReview -> holdForReview()
+        else -> continueSignup()
+    }
+}
+```
+
+An image too large for the API's 5 MB body limit is downscaled and re-encoded as JPEG; one that fits is sent unchanged.
+
+### `AntiCheatResult`
+
+| Property | Values |
+|---|---|
+| `verdict` | `Duplicate`, `Unique`, `Unavailable`, `SelfExclusion`, `Unknown(raw)` |
+| `action` | `Allow`, `Flag`, `ManualReview`, `Block`, `Unknown(raw)` |
+| `isDuplicate`, `isBlocked` | Convenience flags. |
+
+### With a screen: `AntiCheatCheckScreen`
+
+`AntiCheatCheckScreen(client, sessionId, deviceFingerprint, onResult, modifier)` takes a face photo with the SDK's camera, runs the check, and returns `AntiCheatResult`. It shows **This face is already registered** on a duplicate.
+
+```kotlin
+@Composable
+fun AntiCheatStep(client: DeepIDVClient, sessionId: String, onDone: (AntiCheatResult?) -> Unit) {
+    AntiCheatCheckScreen(
+        client = client,
+        sessionId = sessionId,
+        onResult = { result ->
+            result
+                .onSuccess { verdict -> onDone(verdict) } // a duplicate is a success too
+                .onFailure { error ->
+                    // CANCELLED: remove the screen. Other errors offer Try again on screen.
+                    if ((error as? DeepIDVException)?.kind == DeepIDVException.Kind.CANCELLED) onDone(null)
+                }
+        },
+    )
+}
+```
+
+The screen has no `language` parameter: it uses `client.config.language`.
+
+<Note>
+  **On Android.** `onResult` fires once per attempt, not once per screen. A cancelled capture, a refused camera or a failed call is a failure, and **Try again** starts a fresh capture that reports again. A refused camera reports `CAMERA_PERMISSION_DENIED` once, and the failure screen offers **Open Settings** first and **Try again** second. Back during the camera reports `CANCELLED` and shows the failure screen with **Try again**, as on iOS.
+
+  Removing the screen before the attempt has reported, or back while the photo is checked, stops the attempt and reports `CANCELLED` once; iOS reports nothing. The screen then goes blank, with no error and no **Try again**, and the next back press reaches your app. **Remove the screen when `onResult` reports `CANCELLED`.** A rotation never cancels: while checking, the same call stays in flight and is never sent twice; mid-capture, the camera restarts.
+</Note>
+
+### In the drop-in view
+
+Pass `igamingSessionId` to [`DeepIDVVerificationFlow`](/integrate/sdks/android/drop-in-verification) to run anti-cheat on the selfie it already took, before identity verification. A `Block` ends the flow with a failure, kind `ANTI_CHEAT_BLOCKED`. Any other verdict arrives in `result.antiCheat`.
+
+```kotlin
+DeepIDVVerificationFlow(client = client, igamingSessionId = sessionId) { result ->
+    result
+        .onSuccess { outcome -> Log.d("deepidv", "anti-cheat action: ${outcome.antiCheat?.action}") }
+        .onFailure { error ->
+            if ((error as? DeepIDVException)?.kind == DeepIDVException.Kind.ANTI_CHEAT_BLOCKED) endSignup()
+        }
+}
+```
+
+### Device fingerprint
+
+`DeviceFingerprint.current(context)` is a stable ID for your app on this device: a hash of a fixed salt, your package name and `ANDROID_ID`, formatted as a UUID, so the raw `ANDROID_ID` is never exposed. It needs no permission. It survives a reinstall of the same app, resets on a factory reset, and differs per user profile. Where `ANDROID_ID` is unusable, a random ID is created once and kept in a file that Auto Backup doesn't copy; that one doesn't survive a reinstall. The first call may read or write that file, so make it off the main thread.
+
+It's a linkage signal, not security. If you send it, declare **Device or other IDs** with the **Fraud prevention, security, and compliance** purpose in your Play Data safety form; see [Privacy](/integrate/sdks/android/privacy#what-you-declare-yourself). The SDK never sends it unless you pass it.
+
+<Note>
+  **On Android.** On iOS the fingerprint is a random ID kept in the keychain. On Android it's derived from `ANDROID_ID` and your package name, and `current` takes a `Context`.
+</Note>
+
+## VPN and jurisdiction
+
+```kotlin
+val vpn = client.checkVPN(sessionId = sessionId, ipAddress = publicIp)
+val place = client.checkIPJurisdiction(sessionId = sessionId, ipAddress = publicIp)
+```
+
+A phone can't reliably know its own public IP address. Get it from your backend (the address your server sees for the request) and pass it in. If you send it from the app, declare it in your Data safety form.
+
+### `IPCheckResult`
+
+| Property | Meaning |
+|---|---|
+| `verdict` | `Hit`, `Clear`, `Unavailable`, `Unknown(raw)` |
+| `action` | The workflow's action, as a string. |
+| `evidence` | Free-form details, `Map<String, String>`. |
+| `escalation` | `decision`, `type`, `reason`, when the workflow sends a hit to manual handling instead of blocking. |
+
+## Fail-soft
+
+All three checks are fail-soft. Bad input, a finished session, or a server error come back as a normal result with `verdict == Verdict.Unavailable` and `action == Action.Allow`, never a thrown error. Decide your own policy for `Unavailable`.
+
+Three cases throw:
+
+- A session that doesn't exist, or belongs to another organization: `NOT_FOUND`.
+- A session whose workflow has no matching step, or no workflow: `CONFLICT`, with `apiCode == ApiErrorCode.STEP_NOT_CONFIGURED`.
+- A blank `sessionId`, or an anti-cheat image the SDK can't read or shrink: `VALIDATION`, before any request is sent.
+
+<Note>
+  **On Android.** A workflow without the step is reported as `CONFLICT` with `ApiErrorCode.STEP_NOT_CONFIGURED`, which is what the server sends. The iOS SDK documents it as a fail-soft `Unavailable` result.
+</Note>

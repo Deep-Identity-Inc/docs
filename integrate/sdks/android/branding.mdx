@@ -1,0 +1,74 @@
+---
+title: Branding
+description: "Style the Android SDK's screens with your brand: accent and status colors, fonts, corner radius, and light or dark appearance, with ProvideDeepIDVAppearance."
+---
+
+Wrap any SDK screen in `ProvideDeepIDVAppearance`. It reaches every screen that screen shows.
+
+```kotlin
+@Composable
+fun BrandedVerification(client: DeepIDVClient, sessionId: String, onDone: () -> Unit) {
+    ProvideDeepIDVAppearance(
+        DeepIDVAppearance(
+            accentColor = Color(0xFF4F46E5),
+            fontFamily = FontFamily.Serif, // or your app's own FontFamily
+            cornerRadius = 8.dp,
+        ),
+    ) {
+        DeepIDVWorkflowScreen(client = client, sessionId = sessionId) { _ -> onDone() }
+    }
+}
+```
+
+## Options
+
+Every option is optional. Anything left `null` keeps the deepidv default; so does `Color.Unspecified` or an unspecified `Dp`.
+
+| Option | Type | Used for |
+|---|---|---|
+| `accentColor` | `Color?` | Buttons, progress, and the frame while a document or face lines up. |
+| `successColor` | `Color?` | Ticks, the frame once it's ready, and the liveness ring. |
+| `warningColor` | `Color?` | Something needs the user: the wrong document, an upside-down card. |
+| `errorColor` | `Color?` | Something can't be used, such as a health card. |
+| `fontFamily` | `FontFamily?` | All text. |
+| `headingFontFamily` | `FontFamily?` | Titles. Overrides `fontFamily` for them. |
+| `cornerRadius` | `Dp?` | Buttons. Cards round a little more. `0.dp` gives square corners; a negative value counts as `0.dp`. |
+| `colorScheme` | `DeepIDVColorScheme?` | `LIGHT` or `DARK` for the screens outside the camera. `SYSTEM`, or `null`, follows the system. |
+
+## What stays fixed, and why
+
+| Element | Why |
+|---|---|
+| Camera screens are always dark | The frame, messages and oval need contrast over any camera image. |
+| The document frame keeps the ID-card (or passport) shape | It tells the user how to hold the card, and capture checks the card against it. |
+| The face oval's shape and size | The liveness check measures the face against it. |
+| Layout, icons and wording | Kept consistent so the capture guidance is tested and predictable. Wording follows the [language](/integrate/sdks/android/languages). |
+| "Protected by TripleLock® Encryption System" | Shown on capture and progress screens. |
+
+## Text on your colors
+
+Text on a color you set turns black or white, whichever reads better on it. A light accent such as yellow gets black text on its buttons; a mid or dark accent keeps white.
+
+## Fonts
+
+Add your font files to your app's `res/font` and pass a `FontFamily` built from them. Include the 500 and 600 weights, which buttons and titles use; without them, Android synthesizes the weight. Check every screen after you change fonts. Text sizes follow the user's font size setting.
+
+## Light and dark
+
+Without `colorScheme`, the SDK follows the system's dark theme setting. Set it when your app has a fixed appearance.
+
+## Theme your whole flow
+
+Put `ProvideDeepIDVAppearance` around the screen you show. The innermost one wins; an inner appearance doesn't merge with an outer one. In a View-based app, call it inside the `ComposeView`'s content:
+
+```kotlin
+composeView.setContent {
+    ProvideDeepIDVAppearance(DeepIDVAppearance(accentColor = Color(0xFF4F46E5))) {
+        DeepIDVWorkflowScreen(client = client, sessionId = sessionId) { _ -> finish() }
+    }
+}
+```
+
+<Note>
+  **On Android.** iOS styles the screens with the `.deepIDVAppearance(_:)` view modifier; Android uses the `ProvideDeepIDVAppearance` composable. `colorScheme` takes `DeepIDVColorScheme`, and fonts are a Compose `FontFamily` instead of a registered family name.
+</Note>

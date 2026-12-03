@@ -1,0 +1,75 @@
+---
+title: Liveness with your own camera
+description: "Run deepidv's movement liveness check from your own camera screen on Android: faceProbe to time the capture, checkMovementLiveness to score it, and an optional replay clip."
+---
+
+If you must keep your own camera screen, you can still run deepidv's **movement** liveness check. You capture frames as the user moves closer; deepidv scores them.
+
+<Info>
+  The light challenge (flashing colors) needs the SDK's own screen. If the workflow step is set to it, `checkMovementLiveness` throws `VALIDATION`. Use [`CustomFaceLivenessScreen`](/integrate/sdks/android/face-liveness) instead.
+</Info>
+
+## 1. Time the capture with `faceProbe`
+
+`faceProbe` reads one camera frame on the device (no network) and tells you where the face is.
+
+```kotlin
+// In your CameraX analyzer, on a coroutine
+val probe = client.faceProbe(proxy.image!!, proxy.imageInfo.rotationDegrees) // or faceProbe(bitmap)
+
+when {
+    probe.faceCount != 1 -> show("Only your face, please")
+    probe.centerOffset > FaceProbe.CENTERED_MAX_OFFSET -> show("Center your face")
+    probe.widthRatio < FaceProbe.CENTERED_MIN_WIDTH -> show("Move closer")
+    else -> {
+        // Centered and close enough: capture frames as widthRatio rises
+        // toward FaceProbe.CLOSE_TARGET_WIDTH.
+    }
+}
+```
+
+| Property | Meaning |
+|---|---|
+| `faceCount` | Faces in the frame. Capture only with exactly 1. |
+| `widthRatio` | Face width ÷ frame width, 0 to 1. Larger is closer. |
+| `centerOffset` | Distance of the face from the center, 0 to 1. 0 is centered. |
+| `FaceProbe.CENTERED_MAX_OFFSET` | `0.20`: at or below counts as centered. |
+| `FaceProbe.CENTERED_MIN_WIDTH` | `0.25`: close enough to start the move-closer capture. |
+| `FaceProbe.CLOSE_TARGET_WIDTH` | `0.55`: fully close. |
+
+`faceProbe` takes a `Bitmap` (with an optional `rotationDegrees`) or a YUV_420_888 `Image` with its `rotationDegrees`. It copies the pixels before it returns, so you can close the `ImageProxy` right after. A frame it can't read, or a detector that doesn't answer within 2 seconds, gives a probe with `faceCount == 0`, not an error.
+
+<Note>
+  **On Android.** `faceProbe` is a `suspend` function, because ML Kit face detection is asynchronous. It's main-safe and cancellable. On iOS it's synchronous. ML Kit is bundled with the SDK: it works offline and without Google Play services.
+</Note>
+
+## 2. Score it with `checkMovementLiveness`
+
+```kotlin
+suspend fun score(client: DeepIDVClient, sessionId: String, capturedJpegs: List<ByteArray>): FaceLivenessResult {
+    val recorder = client.makeMovementReplayRecorder() // optional
+    try {
+        // For every camera frame, off the main thread: recorder.append(image, rotationDegrees)
+        val result = client.checkMovementLiveness(
+            sessionId = sessionId,              // a workflow session at its face liveness step
+            frames = capturedJpegs.map { FileInput.Bytes(it) },
+            clip = recorder.finish(),           // optional replay for reviewers
+        )
+        Log.d("deepidv", "${result.passed} ${result.confidence ?: 0.0}")
+        return result
+    } finally {
+        recorder.finish() // always: releases the encoder and deletes the temporary clip
+    }
+}
+```
+
+- Pass **3 to 8 frames** in capture order, as JPEG. Fewer than 3 throws `VALIDATION`; more than 8 are evenly reduced to 8, keeping the first and the last.
+- `passed` is decided by deepidv against the workflow step's threshold.
+- The replay clip is shown to reviewers in the Admin Console. `MovementReplayRecorder.append` takes an `Image` with its `rotationDegrees`, or a `Bitmap`, and can be called from any thread. It copies the frame on the calling thread, so call it off the main thread. `finish()` returns `null` when the device can't record a clip, and on a second call.
+- **Always call `finish()` in a `finally`**, even when you abandon the attempt. Until then the recorder holds a hardware video encoder and a temporary video of the user's face in your app's cache.
+
+Returns [`FaceLivenessResult`](/integrate/sdks/android/face-liveness#facelivenessresult).
+
+<Note>
+  **On Android.** You get a recorder from `client.makeMovementReplayRecorder()`; `MovementReplayRecorder` has no public constructor. Frame uploads use the SDK's upload timeout and retry server errors; iOS sends them once.
+</Note>

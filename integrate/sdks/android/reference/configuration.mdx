@@ -1,0 +1,64 @@
+---
+title: Configuration
+description: "Every DeepIDVConfig option in the Android SDK, with its type and default."
+---
+
+Create one `DeepIDVClient` and reuse it. `DeepIDVClient(apiKey = …)` uses every default; pass a `DeepIDVConfig` to change them.
+
+```kotlin
+val client = DeepIDVClient(
+    DeepIDVConfig(
+        apiKey = userToken,
+        baseUrl = "https://api.example.com/deepidv",
+        timeout = 30.seconds,
+        maxRetries = 3,
+        initialRetryDelay = 500.milliseconds,
+        uploadTimeout = 120.seconds,
+        documentCamera = DocumentCamera.FRONT,
+        showsDocumentCaptureIntro = false,
+        usesDocumentClassifier = true,
+        showsCompletionScreen = true,
+        language = null,
+    ),
+)
+```
+
+The resolved values are readable on `client.config`. The client is immutable, takes no `Context`, and is safe to share across coroutines. An invalid value (a blank key, a malformed URL, a negative retry count, a zero or negative timeout or delay) throws `IllegalArgumentException` from the `DeepIDVConfig` constructor. `toString()` redacts the key.
+
+## `DeepIDVConfig`
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `apiKey` | `String` | required | Sent as `x-api-key`. In [proxy mode](/integrate/sdks/android/proxy-mode), your own user token. Redacted in all errors and logs. |
+| `baseUrl` | `String` | `https://api.deepidv.com` (`DeepIDVConfig.DEFAULT_BASE_URL`) | Where requests go. Paths such as `/v1/sessions/{id}/workflow` are appended, keeping any path in the URL. |
+| `timeout` | `Duration` | `30.seconds` | Per request attempt. |
+| `maxRetries` | `Int` | `3` | Retries for `429`, `5xx`, network errors and timeouts, with exponential backoff, not counting the first attempt. |
+| `initialRetryDelay` | `Duration` | `500.milliseconds` | Base of the backoff. |
+| `uploadTimeout` | `Duration` | `120.seconds` | Per upload attempt. |
+| `documentCamera` | `DocumentCamera` | `DocumentCamera.FRONT` | `FRONT` or `BACK` for document capture. Screens can override it with `documentCamera`. See [Camera](/integrate/sdks/android/camera). |
+| `showsDocumentCaptureIntro` | `Boolean` | `false` | Shows a three-page tips intro before the document camera. |
+| `usesDocumentClassifier` | `Boolean` | `true` | Document recognition during capture in workflows. With it off, capture uses on-device checks only. |
+| `showsCompletionScreen` | `Boolean` | `true` | Ends a submitted workflow run on a short thank-you screen before `onResult`. |
+| `language` | `DeepIDVLanguage?` | `null` | `ENGLISH`, `SPANISH`, `FRENCH`, or `null` to follow the device. Applies to this client's screens only. See [Languages](/integrate/sdks/android/languages). |
+
+## Per-screen options
+
+| Screen | Option | Description |
+|---|---|---|
+| `DeepIDVWorkflowScreen`, `DeepIDVVerificationFlow`, `DocumentScannerScreen` | `documentCamera` | Overrides `DeepIDVConfig.documentCamera` for this screen. `null` uses the config. |
+| `DeepIDVVerificationFlow` | `igamingSessionId` | Runs the anti-cheat check on the selfie. |
+| `SelfieCaptureScreen`, `DocumentTypePicker` | `language` | These screens take no client. Pass your `DeepIDVConfig.language`. |
+| Any SDK screen | `ProvideDeepIDVAppearance(…) { … }` | Your brand. See [Branding](/integrate/sdks/android/branding). |
+
+## Types
+
+| Type | Values |
+|---|---|
+| `DocumentType` | `DRIVERS_LICENSE`, `ID_CARD`, `PASSPORT`, `AUTO` (headless `scanDocument` and `verifyIdentity` only). `DocumentType.pickable` lists the first three. |
+| `DocumentCamera` | `FRONT`, `BACK` |
+| `DeepIDVLanguage` | `ENGLISH`, `SPANISH`, `FRENCH` |
+| `FileInput` | `FileInput.Bytes(ByteArray)`, `FileInput.File(File)`, `FileInput.ContentUri(Uri, ContentResolver)`, `FileInput.Base64(String)`. JPEG or PNG, at most 15 MiB. |
+
+<Note>
+  **On Android.** Durations are `kotlin.time.Duration` and `baseUrl` is a `String`. `language` applies per client; on iOS it applies to the whole app, and the client created last wins. Every upload, liveness and re-verification ones included, uses `uploadTimeout` and retries server errors; iOS sends liveness and re-verification uploads once.
+</Note>

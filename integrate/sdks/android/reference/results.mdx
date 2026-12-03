@@ -1,0 +1,44 @@
+---
+title: Results
+description: "Every result type the Android SDK returns, which call returns it, and the confidence scale each uses."
+---
+
+| Call | Returns | Details |
+|---|---|---|
+| `DeepIDVWorkflowScreen` | `WorkflowRunResult` | [Results and the decision](/integrate/sdks/android/workflows/results) |
+| `ReVerifyScreen` | `ReVerifyResult` | [Re-verification](/integrate/sdks/android/re-verification#results) |
+| `DeepIDVVerificationFlow` | `DeepIDVVerificationResult` | [Drop-in verification](/integrate/sdks/android/drop-in-verification#deepidvverificationresult) |
+| `DocumentScannerScreen`, `scanDocument` | `DocumentScanResult` | [Document capture](/integrate/sdks/android/document-capture#documentscanresult) |
+| `verifyIdentity` | `IdentityVerifyResult` | [Identity verify](/integrate/sdks/android/headless/document-and-identity#identityverifyresult) |
+| `SelfieCaptureScreen` | `FileInput` (the photo) | [Selfie](/integrate/sdks/android/selfie) |
+| `CustomFaceLivenessScreen`, `checkMovementLiveness` | `FaceLivenessResult` | [Face liveness](/integrate/sdks/android/face-liveness#facelivenessresult) |
+| `checkAntiCheat`, `AntiCheatCheckScreen` | `AntiCheatResult` | [iGaming](/integrate/sdks/android/headless/igaming#anticheatresult) |
+| `checkVPN`, `checkIPJurisdiction` | `IPCheckResult` | [iGaming](/integrate/sdks/android/headless/igaming#ipcheckresult) |
+| `faceProbe` | `FaceProbe` | [Liveness with your own camera](/integrate/sdks/android/headless/liveness) |
+
+Every screen calls `onResult` with a Kotlin `Result<…>`: the value on success, a `DeepIDVException` on failure. Headless methods return the value and throw the `DeepIDVException`.
+
+<Note>
+  **On Android.** Most screens call `onResult` once. `CustomFaceLivenessScreen` and `AntiCheatCheckScreen` call it once per attempt, because **Try again** starts a new attempt that reports again. Leaving the workflow screen, the guided flow, or the liveness, re-verify or anti-cheat screen mid-run reports `CANCELLED` once. `DocumentScannerScreen` and `SelfieCaptureScreen` report nothing when your app navigates away. If Android kills your app's process, no screen reports anything.
+</Note>
+
+## Confidence scales
+
+Scales differ by result. The SDK passes them through unchanged.
+
+| Field | Scale |
+|---|---|
+| `DocumentScanResult.confidence` | **0 to 1** |
+| `IdentityVerifyResult.overallConfidence`, `.document.confidence`, `.faceDetection.confidence`, `.faceMatch.confidence`, `.faceMatch.threshold` | 0 to 100 |
+| `FaceLivenessResult.confidence` | 0 to 100 (`null` on a failed workflow attempt) |
+| `FaceProbe.widthRatio`, `.centerOffset` | 0 to 1 (geometry, not confidence) |
+
+Workflow results expose no scores or thresholds. Read them on your backend from [Retrieve session](/api-reference/sessions/retrieve-session).
+
+## Open sets
+
+These types are value classes or sealed types with an `Unknown` case, so a newer server can send a value this SDK version doesn't know. Always keep an `else` branch.
+
+- `SessionStatus`, `ApiErrorCode`, `WorkflowFailure.Code`, `WorkflowSessionFailure.Code`: value classes. Compare against their constants; the raw string is in `value`.
+- `AntiCheatResult.Verdict` and `.Action`, `IPCheckResult.Verdict`: unknown values arrive as `Unknown(raw)`.
+- `DeepIDVException.Kind`: may gain entries.
