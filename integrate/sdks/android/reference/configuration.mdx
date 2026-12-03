@@ -57,7 +57,7 @@ The resolved values are readable on `client.config`. The client is immutable, ta
 | `DocumentType` | `DRIVERS_LICENSE`, `ID_CARD`, `PASSPORT`, `AUTO` (headless `scanDocument` and `verifyIdentity` only). `DocumentType.pickable` lists the first three. |
 | `DocumentCamera` | `FRONT`, `BACK` |
 | `DeepIDVLanguage` | `ENGLISH`, `SPANISH`, `FRENCH` |
-| `FileInput` | `FileInput.Bytes(ByteArray)`, `FileInput.File(File)`, `FileInput.ContentUri(Uri, ContentResolver)`, `FileInput.Base64(String)`. JPEG or PNG, at most 15 MiB. |
+| `FileInput` | `FileInput.Bytes(ByteArray)`, `FileInput.File(File)`, `FileInput.ContentUri(Uri, ContentResolver)`, `FileInput.Base64(String)`. JPEG or PNG. `scanDocument` and `verifyIdentity` upload each image through a presigned URL, which takes at most 15 MiB. |
 
 <Note>
   **On Android.** Durations are `kotlin.time.Duration` and `baseUrl` is a `String`. `language` applies per client; on iOS it applies to the whole app, and the client created last wins. Every upload, liveness and re-verification ones included, uses `uploadTimeout` and retries server errors; iOS sends liveness and re-verification uploads once.

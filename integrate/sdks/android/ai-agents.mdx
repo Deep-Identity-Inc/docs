@@ -86,10 +86,10 @@ fun VerifyDestination(
 | Fact | Value |
 |---|---|
 | Coordinates | `com.deepidv:deepidv:1.3.1` (screens), `com.deepidv:deepidv-core:1.3.1` (headless only). Not on Maven Central yet: until it is, `publishToMavenLocal` and `mavenLocal()` |
-| Platform | Android 7.0 (API 24)+, Kotlin, Jetpack Compose; host declares `CAMERA` |
+| Platform | Android 7.0 (API 24)+ (`minSdk` 24), `compileSdk` 37+, Kotlin 2.3+, Jetpack Compose; host declares `CAMERA` |
 | Dependencies | OkHttp, kotlinx.serialization, coroutines; the screens add Compose (no Material), CameraX and bundled ML Kit face detection |
 | Workflow steps supported | ID verification, face liveness |
-| Image input | `FileInput`: `FileInput.Bytes`, `FileInput.File`, `FileInput.ContentUri`, `FileInput.Base64`; JPEG or PNG, at most 15 MiB |
+| Image input | `FileInput`: `FileInput.Bytes`, `FileInput.File`, `FileInput.ContentUri`, `FileInput.Base64`; JPEG or PNG; at most 15 MiB for `scanDocument` and `verifyIdentity` (presigned upload) |
 | Confidence scales | `DocumentScanResult.confidence` 0 to 1; everything else 0 to 100 |
 | Languages | English, Spanish, French; follows the device unless `DeepIDVConfig.language` is set. The language is per client. With an App Bundle and a set language, turn off language splits |
 | Re-verification | Needs a user verified on the same workflow; the app passes their email; the screen draws nothing after `onResult` |

@@ -5,6 +5,8 @@ description: "Run deepidv's movement liveness check from your own camera screen 
 
 If you must keep your own camera screen, you can still run deepidv's **movement** liveness check. You capture frames as the user moves closer; deepidv scores them.
 
+`checkMovementLiveness` is in `deepidv-core`. `faceProbe` and `makeMovementReplayRecorder` use on-device face detection and video encoding, so they need `com.deepidv:deepidv` (import them from `com.deepidv.ui.liveness`).
+
 <Info>
   The light challenge (flashing colors) needs the SDK's own screen. If the workflow step is set to it, `checkMovementLiveness` throws `VALIDATION`. Use [`CustomFaceLivenessScreen`](/integrate/sdks/android/face-liveness) instead.
 </Info>
@@ -14,16 +16,20 @@ If you must keep your own camera screen, you can still run deepidv's **movement*
 `faceProbe` reads one camera frame on the device (no network) and tells you where the face is.
 
 ```kotlin
-// In your CameraX analyzer, on a coroutine
-val probe = client.faceProbe(proxy.image!!, proxy.imageInfo.rotationDegrees) // or faceProbe(bitmap)
+// Called from your CameraX analyzer, on a coroutine.
+// ImageProxy.image needs CameraX's opt-in.
+@OptIn(ExperimentalGetImage::class)
+suspend fun onFrame(proxy: ImageProxy) {
+    val probe = client.faceProbe(proxy.image!!, proxy.imageInfo.rotationDegrees) // or faceProbe(bitmap)
 
-when {
-    probe.faceCount != 1 -> show("Only your face, please")
-    probe.centerOffset > FaceProbe.CENTERED_MAX_OFFSET -> show("Center your face")
-    probe.widthRatio < FaceProbe.CENTERED_MIN_WIDTH -> show("Move closer")
-    else -> {
-        // Centered and close enough: capture frames as widthRatio rises
-        // toward FaceProbe.CLOSE_TARGET_WIDTH.
+    when {
+        probe.faceCount != 1 -> show("Only your face, please")
+        probe.centerOffset > FaceProbe.CENTERED_MAX_OFFSET -> show("Center your face")
+        probe.widthRatio < FaceProbe.CENTERED_MIN_WIDTH -> show("Move closer")
+        else -> {
+            // Centered and close enough: capture frames as widthRatio rises
+            // toward FaceProbe.CLOSE_TARGET_WIDTH.
+        }
     }
 }
 ```
@@ -65,7 +71,7 @@ suspend fun score(client: DeepIDVClient, sessionId: String, capturedJpegs: List<
 
 - Pass **3 to 8 frames** in capture order, as JPEG. Fewer than 3 throws `VALIDATION`; more than 8 are evenly reduced to 8, keeping the first and the last.
 - `passed` is decided by deepidv against the workflow step's threshold.
-- The replay clip is shown to reviewers in the Admin Console. `MovementReplayRecorder.append` takes an `Image` with its `rotationDegrees`, or a `Bitmap`, and can be called from any thread. It copies the frame on the calling thread, so call it off the main thread. `finish()` returns `null` when the device can't record a clip, and on a second call.
+- The replay clip is shown to reviewers in the Admin Console. `MovementReplayRecorder.append` takes an `Image` with its `rotationDegrees`, or a `Bitmap`. It copies the frame on the calling thread, so call it from a background thread, such as your analyzer's executor, never the main thread. `finish()` returns `null` when the device can't record a clip, and on a second call.
 - **Always call `finish()` in a `finally`**, even when you abandon the attempt. Until then the recorder holds a hardware video encoder and a temporary video of the user's face in your app's cache.
 
 Returns [`FaceLivenessResult`](/integrate/sdks/android/face-liveness#facelivenessresult).

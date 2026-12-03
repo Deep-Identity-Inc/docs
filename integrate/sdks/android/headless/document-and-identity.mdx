@@ -18,7 +18,7 @@ The headless methods take images your app already has and return the analysis. N
 | `FileInput.ContentUri(Uri, ContentResolver)` | `FileInput.ContentUri(uri, context.contentResolver)`, for what the photo picker returns |
 | `FileInput.Base64(String)` | Raw base64 or a `data:` URL |
 
-Images must be JPEG or PNG, at most 15 MiB. The SDK uploads each one through a presigned URL before it calls the API. An input it can't read fails with `VALIDATION` before any request is sent.
+Images must be JPEG or PNG. The SDK uploads each one through a presigned URL before it calls the API, and that upload takes at most 15 MiB per image. An input it can't read fails with `VALIDATION` before any request is sent.
 
 ## `scanDocument`
 

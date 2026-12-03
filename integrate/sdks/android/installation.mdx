@@ -3,6 +3,13 @@ title: Installation
 description: "Add the deepidv Android SDK with Gradle, declare camera access, and understand how updates arrive."
 ---
 
+## Requirements
+
+- Android 7.0 (API 24) or later: `minSdk` 24.
+- `compileSdk` 37 or later, for either artifact. Both declare it, and Gradle stops the build below it.
+- Kotlin 2.3 or later. The SDK is built with Kotlin 2.4; Kotlin 2.2 can't read it.
+- Jetpack Compose for the screens. The SDK uses Compose BOM 2026.08.00, without Material.
+
 ## Add the dependency
 
 The SDK ships as two Maven artifacts with one version:
@@ -85,7 +92,7 @@ The SDK doesn't use the microphone or the photo library.
 
 ## Play Data safety
 
-Google Play asks every app for a **Data safety** form. The SDK has no manifest of its own to declare this for you, so declare what it sends in your app's form. See [Privacy](/integrate/sdks/android/privacy) for the answers, and the values you declare only if your app passes them.
+Google Play asks every app for a **Data safety** form. Play can't read an SDK's data declarations, so declare what the SDK sends in your app's form. See [Privacy](/integrate/sdks/android/privacy) for the answers, and the values you declare only if your app passes them.
 
 ## Custom fonts
 

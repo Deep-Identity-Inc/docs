@@ -117,7 +117,7 @@ A phone can't reliably know its own public IP address. Get it from your backend 
 
 All three checks are fail-soft. Bad input, a finished session, or a server error come back as a normal result with `verdict == Verdict.Unavailable` and `action == Action.Allow`, never a thrown error. Decide your own policy for `Unavailable`.
 
-Three cases throw:
+Besides network and key errors, three cases throw:
 
 - A session that doesn't exist, or belongs to another organization: `NOT_FOUND`.
 - A session whose workflow has no matching step, or no workflow: `CONFLICT`, with `apiCode == ApiErrorCode.STEP_NOT_CONFIGURED`.
