@@ -1,0 +1,111 @@
+---
+title: Build with AI
+description: "Everything an AI coding assistant needs to integrate the deepidv Android SDK correctly: the decision tree, hard rules, exact APIs, and copy-ready prompts."
+---
+
+Use this page to brief an AI coding assistant (Claude, Cursor, Copilot and others), or point it here. Every page on this site is also available as Markdown (append `.md` to its URL) and through the page menu's **Copy page** and **Open in…** options.
+
+## Prompt to start with
+
+```text
+Integrate the deepidv Android SDK into this app following https://docs.deepidv.com/integrate/sdks/android/ai-agents.
+Use a workflow (DeepIDVWorkflowScreen) with a session created by our backend, and proxy mode for the API key.
+Read the linked pages for exact signatures before writing code. Don't invent APIs.
+```
+
+## Hard rules
+
+1. **Never put the deepidv API key in the app.** Use [proxy mode](/integrate/sdks/android/proxy-mode): `DeepIDVConfig(apiKey = <app user token>, baseUrl = <your backend>/deepidv)`, and a backend route that checks the user and session ownership, then adds `x-api-key`.
+2. **Never treat `onResult` as the verification decision.** Grant access only from the `session.status.verified` webhook or `GET /v1/sessions/{id}` on the backend.
+3. **Declare `android.permission.CAMERA`** in `AndroidManifest.xml`. The SDK doesn't add it, and without it every camera screen reports `CAMERA_PERMISSION_DENIED`.
+4. **Create workflow sessions on the backend** with `POST /v1/workflows/{workflow_id}/sessions` and pass `session_id` to `DeepIDVWorkflowScreen(client = client, sessionId = sessionId) { result -> … }`.
+5. **Forward `POST /v1/sessions/{id}/id-capture/detect`** in the proxy, or document recognition silently turns off.
+6. **Give each SDK screen its own full-screen destination** and remove it when `onResult` fires. A finished screen draws nothing. `CustomFaceLivenessScreen` and `AntiCheatCheckScreen` report once per attempt: remove them on the result you act on, and always on `CANCELLED`.
+7. **Handle `CANCELLED`.** Leaving the workflow screen, the guided flow, or the liveness, re-verify or anti-cheat screen mid-run reports `DeepIDVException.Kind.CANCELLED` once.
+8. **Use `DocumentCamera.BACK` for `documentCamera` on phones.** The default is `DocumentCamera.FRONT`, for kiosks and tablets.
+9. **Keep an `else` branch** in every `when` on `DeepIDVException.Kind`, `SessionStatus`, `ApiErrorCode` and the failure codes: they're open sets.
+10. **Never show `error.message` or `failure.message` to users.** Write copy from `kind`, `code` or `userAction`.
+11. **Keep the session ID.** Process death delivers no `onResult`. Continue the run with `WorkflowSessionSource.Resume(sessionId)`.
+12. **Test on a real device.** The emulator's camera shows a test scene, not a real ID.
+
+## Decision tree
+
+| The user wants to… | Use | Page |
+|---|---|---|
+| Verify a new user (ID + face) | `DeepIDVWorkflowScreen` | [Run a workflow](/integrate/sdks/android/workflows/run-a-workflow) |
+| Confirm a returning user | `ReVerifyScreen(client, workflowId, email, onResult)` | [Re-verification](/integrate/sdks/android/re-verification) |
+| Add only an ID scan to an existing flow | `DocumentScannerScreen` | [Document capture](/integrate/sdks/android/document-capture) |
+| Add only a selfie | `SelfieCaptureScreen` | [Selfie](/integrate/sdks/android/selfie) |
+| Run liveness alone | `CustomFaceLivenessScreen` (workflow session at its liveness step) | [Face liveness](/integrate/sdks/android/face-liveness) |
+| ID + selfie without a workflow | `DeepIDVVerificationFlow` | [Drop-in verification](/integrate/sdks/android/drop-in-verification) |
+| Analyze existing images | `scanDocument`, `verifyIdentity` | [Headless](/integrate/sdks/android/headless/document-and-identity) |
+| Gaming checks | `checkAntiCheat`, `checkVPN`, `checkIPJurisdiction` | [iGaming](/integrate/sdks/android/headless/igaming) |
+| Match the brand | `ProvideDeepIDVAppearance(DeepIDVAppearance(...)) { … }` | [Branding](/integrate/sdks/android/branding) |
+
+## Minimal correct integration
+
+```kotlin
+import androidx.compose.runtime.Composable
+import com.deepidv.DeepIDVClient
+import com.deepidv.DeepIDVConfig
+import com.deepidv.DeepIDVException
+import com.deepidv.DocumentCamera
+import com.deepidv.ui.workflow.DeepIDVWorkflowScreen
+
+// Build once per signed-in user and keep it, for example in your dependency graph.
+fun makeDeepIDVClient(userToken: String): DeepIDVClient =
+    DeepIDVClient(
+        DeepIDVConfig(
+            apiKey = userToken,                           // app's own token, not the deepidv key
+            baseUrl = "https://api.example.com/deepidv",
+            documentCamera = DocumentCamera.BACK,         // phone app
+        ),
+    )
+
+// Shown as its own full-screen destination.
+@Composable
+fun VerifyDestination(
+    client: DeepIDVClient,
+    sessionId: String,                                    // from POST /verification/start on your backend
+    onClose: () -> Unit,                                  // pops this destination
+) {
+    DeepIDVWorkflowScreen(client = client, sessionId = sessionId) { result ->
+        val error = result.exceptionOrNull() as? DeepIDVException
+        if (error != null && error.kind != DeepIDVException.Kind.CANCELLED) {
+            // show a generic error; log error.kind and error.apiCode
+        }
+        // Otherwise show "We're reviewing your details".
+        // The backend's webhook handler grants access.
+        onClose()
+    }
+}
+```
+
+## Facts to get right
+
+| Fact | Value |
+|---|---|
+| Coordinates | `com.deepidv:deepidv:1.3.1` (screens), `com.deepidv:deepidv-core:1.3.1` (headless only). Not on Maven Central yet: until it is, `publishToMavenLocal` and `mavenLocal()` |
+| Platform | Android 7.0 (API 24)+, Kotlin, Jetpack Compose; host declares `CAMERA` |
+| Dependencies | OkHttp, kotlinx.serialization, coroutines; the screens add Compose (no Material), CameraX and bundled ML Kit face detection |
+| Workflow steps supported | ID verification, face liveness |
+| Image input | `FileInput`: `FileInput.Bytes`, `FileInput.File`, `FileInput.ContentUri`, `FileInput.Base64`; JPEG or PNG, at most 15 MiB |
+| Confidence scales | `DocumentScanResult.confidence` 0 to 1; everything else 0 to 100 |
+| Languages | English, Spanish, French; follows the device unless `DeepIDVConfig.language` is set. The language is per client. With an App Bundle and a set language, turn off language splits |
+| Re-verification | Needs a user verified on the same workflow; the app passes their email; the screen draws nothing after `onResult` |
+| Retries | `429`, `5xx`, network and timeout errors retried automatically (`maxRetries`, default 3) |
+| Lifecycle | Survives rotation; leaving mid-run reports `CANCELLED` once; process death reports nothing |
+| Callback position | In `DocumentScannerScreen`, `SelfieCaptureScreen`, `CustomFaceLivenessScreen`, `ReVerifyScreen` and `AntiCheatCheckScreen`, `onResult` isn't the last parameter: pass it by name |
+
+## Checking the integration
+
+Ask your assistant to confirm:
+
+- [ ] No deepidv API key in the APK, source, `BuildConfig`, resources or Gradle files.
+- [ ] Sessions are created on the backend; the proxy checks session ownership.
+- [ ] The proxy forwards the endpoints in [Proxy mode](/integrate/sdks/android/proxy-mode) and nothing else.
+- [ ] Access is granted from the webhook, not from `onResult`.
+- [ ] `android.permission.CAMERA` is declared in the manifest.
+- [ ] `documentCamera` matches the device type.
+- [ ] Every `when` on SDK types has an `else` branch.
+- [ ] Each SDK screen is removed when its result arrives, and always on `CANCELLED`.

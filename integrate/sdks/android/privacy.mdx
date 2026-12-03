@@ -1,0 +1,67 @@
+---
+title: Privacy
+description: "What the deepidv Android SDK collects and uploads, and how to answer your app's Google Play Data safety form."
+---
+
+## Your Play Data safety form
+
+Google Play asks every app for a **Data safety** form. The SDK has no manifest of its own to declare this for you, so declare what it sends in your app's form. The data goes to deepidv (or to your backend, if you [proxy](/integrate/sdks/android/proxy-mode)) only to verify the user.
+
+| Play data type | What the SDK sends | When |
+|---|---|---|
+| Photos and videos › Photos | ID photos, selfies and liveness frames | When a screen or headless method sends them. `SelfieCaptureScreen` sends nothing: it hands the photo to your app. |
+| Photos and videos › Videos | The liveness replay clip | During a liveness check, when the device can record one. |
+| Personal info › Name, Email address, Phone number | The `WorkflowUser` fields (`phone` is optional), and the `email` you pass to `ReVerifyScreen` | When the SDK creates a workflow session, and when it re-verifies. |
+
+For each of these, answer the form like this:
+
+- **Collected:** yes. The data leaves the device.
+- **Shared:** no, when deepidv processes it on your behalf as your service provider. Play doesn't count a transfer to a service provider as sharing.
+- **Purposes:** App functionality, and Fraud prevention, security, and compliance.
+- **Encrypted in transit:** yes. The SDK talks to `https://api.deepidv.com` and uploads to HTTPS presigned URLs. Keep your own `baseUrl` on HTTPS if you proxy.
+- **Used for tracking or advertising:** no. The SDK has no analytics, no ads SDK, and doesn't read the advertising ID.
+
+**Face images.** deepidv uses the selfie, liveness frames and replay clip to compare the user's face with the photo on their ID, to check that a real person is present, to recognize a returning user (re-verification), and to find a face that has already signed up (anti-cheat). Play has no separate "biometric" data type, so these images sit under Photos and videos. Say in your privacy policy that face images are used this way.
+
+<Note>
+  **Android difference.** On iOS, the SDK ships a privacy manifest that Xcode adds to your app's privacy report. Play has no equivalent, so you declare the SDK's data in your own Data safety form.
+</Note>
+
+## What you declare yourself
+
+These values are sent only when your app passes them:
+
+| Value | When | Declare as |
+|---|---|---|
+| `WorkflowUser.externalId` | You pass it when the app creates a workflow session | Personal info › User IDs |
+| `deviceFingerprint` | You pass it to `checkAntiCheat` or `AntiCheatCheckScreen` | Device or other IDs, for Fraud prevention, security, and compliance |
+| `ipAddress` | You pass it to `checkVPN` or `checkIPJurisdiction` from the app | Location › Approximate location: the jurisdiction check turns it into a location |
+
+If you create sessions on your backend (recommended), the user's name and email aren't sent by the app at all.
+
+`DeviceFingerprint.current(context)` is a hash of your app's package name and `ANDROID_ID`, so the raw `ANDROID_ID` never leaves the device. It needs no permission. The SDK never attaches it by itself.
+
+## What leaves the device
+
+- **ID photos**, cut to the frame on screen, so the surroundings aren't uploaded.
+- **Extra frames** of the card front, in workflows. deepidv reads them only to recover an unreadable expiry date or date of birth, then deletes them.
+- **Recognition frames** during capture (workflows): small, compressed crops of the card, sent while the card is in view to recognize the document.
+- **The selfie** and **liveness frames**, with a short replay clip for reviewers.
+
+Photos go over HTTPS to presigned upload URLs. The SDK never saves them to the gallery, and no images come back to the app from deepidv.
+
+## What stays on the device
+
+Nothing stays after the result:
+
+- Captures are held in memory and handed to your `onResult`.
+- The liveness replay clip is a temporary file in your app's cache, deleted when the attempt ends. A clip left behind by a killed process is deleted the next time your app records one.
+- The SDK writes no preferences.
+
+The one exception is `DeviceFingerprint.current`. On devices where `ANDROID_ID` is unusable, it keeps a small random ID in a file under `noBackupFilesDir`, so Auto Backup never copies it to another device.
+
+The only permission the SDK asks the user for is `CAMERA`, which your app declares. `deepidv-core` declares `INTERNET`, and the SDK's dependencies can merge install-time permissions such as `ACCESS_NETWORK_STATE` into your manifest. Check your merged manifest for the full list.
+
+## Your privacy policy
+
+Tell your users you use deepidv to verify identity, what you collect (ID, face), and why. See [Security and compliance](/security/security-compliance) for how deepidv stores and protects the data.

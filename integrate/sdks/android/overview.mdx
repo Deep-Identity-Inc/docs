@@ -1,0 +1,67 @@
+---
+title: Android SDK overview
+description: "Add identity verification to an Android app: guided ID capture, selfie, face liveness, re-verification and full verification workflows, as native Jetpack Compose screens."
+---
+
+The deepidv Android SDK puts identity verification inside your app. It ships the capture screens your users see (ID document, selfie, face liveness) and the calls behind them, so a complete verification is one composable.
+
+View-based apps host the same screens in a `ComposeView`.
+
+## What's included
+
+| Area | What you get |
+|------|--------------|
+| [Workflows](/integrate/sdks/android/workflows/run-a-workflow) | `DeepIDVWorkflowScreen` runs a verification workflow you built in the Admin Console, step by step: ID verification (up to three documents), face liveness, retries, resuming and a closing screen. |
+| [Document capture](/integrate/sdks/android/document-capture) | Guided capture of ID cards, driver's licenses and passports. Recognizes the document, catches a card held upside down, refuses health cards, captures automatically and falls back to a manual shutter. |
+| [Selfie](/integrate/sdks/android/selfie) | A front-camera selfie with face guidance. |
+| [Face liveness](/integrate/sdks/android/face-liveness) | A native liveness check (head movement, optionally with a colored-light sequence), scored by deepidv. |
+| [Re-verification](/integrate/sdks/android/re-verification) | Confirms a returning user is the same person, with their face. |
+| [Drop-in verification](/integrate/sdks/android/drop-in-verification) | ID and selfie in one composable, without a workflow. |
+| [Headless API](/integrate/sdks/android/headless/document-and-identity) | `suspend` functions for images you captured yourself: document scan, identity verify, liveness and iGaming checks. |
+| [Branding](/integrate/sdks/android/branding) and [languages](/integrate/sdks/android/languages) | Your colors, fonts and corner radius; English, Spanish and French. |
+
+## Requirements
+
+- Android 7.0 (API 24) or later
+- Kotlin, and Jetpack Compose for the screens
+- `android.permission.CAMERA` in your app's `AndroidManifest.xml`
+- A small dependency set: OkHttp, kotlinx.serialization and coroutines for the headless API; Compose (no Material), CameraX and ML Kit face detection for the screens
+
+<Note>
+  ML Kit face detection is bundled, so it works offline and without Google Play services. It adds about 33 MB of native libraries across 4 ABIs, plus about 4 MB of models, to a universal APK. Ship an Android App Bundle, or use ABI splits, so each device gets only its own ABI. See [Installation](/integrate/sdks/android/installation).
+</Note>
+
+## How it fits together
+
+Your app runs the screens. Your backend holds the deepidv API key, creates sessions, and receives the decision.
+
+```mermaid
+flowchart LR
+    A[Your Android app<br/>deepidv SDK] -- "SDK requests" --> B[Your backend<br/>proxy]
+    B -- "x-api-key" --> C[deepidv API]
+    A -. "photos (presigned uploads)" .-> D[(deepidv storage)]
+    C -- "webhook: decision" --> B
+```
+
+- The SDK never needs your secret API key on the device. Route its requests through your backend, which adds the key. See [Security and API keys](/integrate/sdks/android/security-and-api-keys).
+- Photos upload straight to deepidv storage through short-lived presigned URLs, so your backend doesn't carry images.
+- The decision reaches your backend through [webhooks](/webhooks/overview) and `GET /v1/sessions/{id}`. The SDK's result is for your UI, not for granting access.
+
+## What do you want to do?
+
+| Goal | Start here |
+|------|-----------|
+| Verify a new user with ID and face | [Quickstart](/integrate/sdks/android/quickstart), then [Run a workflow](/integrate/sdks/android/workflows/run-a-workflow) |
+| Pick the right integration | [Choose an integration](/integrate/sdks/android/choose-an-integration) |
+| Confirm a returning user | [Re-verification](/integrate/sdks/android/re-verification) |
+| Build your own screens around our capture | [Document capture](/integrate/sdks/android/document-capture), [Selfie](/integrate/sdks/android/selfie), [Face liveness](/integrate/sdks/android/face-liveness) |
+| Use photos you already have | [Headless API](/integrate/sdks/android/headless/document-and-identity) |
+| Match your brand | [Branding](/integrate/sdks/android/branding) |
+| Ship safely | [Security and API keys](/integrate/sdks/android/security-and-api-keys), [Proxy mode](/integrate/sdks/android/proxy-mode) |
+| Let an AI assistant do the integration | [Build with AI](/integrate/sdks/android/ai-agents) |
+
+## Source and releases
+
+The SDK is open source under the MIT license: [github.com/Deep-Identity-Inc/deepidv-sdk-android](https://github.com/Deep-Identity-Inc/deepidv-sdk-android). Every release is listed in the [changelog](/integrate/sdks/android/reference/changelog).
+
+Version 1.3.1 is the first public Android release. It has the same features as the [iOS SDK](/integrate/sdks/ios/overview) 1.3.1. Where Android behaves differently, each page says so.

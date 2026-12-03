@@ -1,0 +1,132 @@
+---
+title: Troubleshooting
+description: "Fixes for common Android SDK problems: the camera won't open, auto-capture never fires, the document isn't recognized, sessions fail with conflict, missing translations, and more."
+---
+
+Each entry starts with what you see.
+
+## "Camera access is off" without the user being asked
+
+**Cause:** `android.permission.CAMERA` is missing from your `AndroidManifest.xml`. Android refuses an undeclared permission without showing a dialog, so the screen reports `CAMERA_PERMISSION_DENIED` straight away.
+**Fix:** declare the permission. See [Installation](/integrate/sdks/android/installation#declare-camera-access).
+
+## "Camera access is off"
+
+**Cause:** the user refused camera access, or it's blocked by device policy. On Android 11 and later, after the user refuses twice, Android stops showing the dialog.
+**Fix:** the screen's **Open Settings** button takes the user to your app's settings. Your app also receives a failure with kind `DeepIDVException.Kind.CAMERA_PERMISSION_DENIED`.
+
+## The camera is black
+
+**Cause:** another app holds the camera, or more than one SDK camera screen is showing.
+**Fix:** show only one SDK camera screen at a time. The SDK unbinds every CameraX use case in your app while its camera runs; rebind yours after the SDK screen closes.
+
+## Capture never works on the emulator
+
+**Cause:** the emulator's camera shows a test scene, not a real ID or face.
+**Fix:** test capture on a real device. To use a phone with a proxy on your computer, see [Proxy mode](/integrate/sdks/android/proxy-mode#try-it-locally).
+
+## Auto-capture never fires
+
+**Causes and fixes:**
+- **Glare or low light.** The message says **Avoid the glare**, or the frame never turns green. Move to even light.
+- **The card is too small in the frame.** **Move a little closer**. On a tablet, the user may need to hold the card closer to the screen.
+- **Movement.** The bar resets if the card moves. Rest the card or the phone on something.
+- **The wrong camera.** A phone using `DocumentCamera.FRONT` asks the user to hold the card up to the selfie camera. Use `DocumentCamera.BACK` on phones. See [Camera](/integrate/sdks/android/camera).
+
+The manual shutter appears after 8 seconds with a card in view, or 15 seconds at most, so the user is never stuck.
+
+## The document's name never appears on the frame
+
+**Cause:** document recognition isn't reaching deepidv. Capture still works with on-device checks.
+**Fixes:**
+- If you use [proxy mode](/integrate/sdks/android/proxy-mode), forward `POST /v1/sessions/{id}/id-capture/detect`.
+- Check `usesDocumentClassifier` isn't `false` in your config.
+- Recognition runs only in workflows, not in `DocumentScannerScreen`.
+
+## The camera restarts when the device turns
+
+**Cause:** a rotation mid-capture restarts the camera for the same step. The run isn't lost, and nothing is sent twice.
+**Fix:** lock the orientation on kiosks and fixed tablets.
+
+## `CANCELLED` when the user comes back to the app
+
+**Cause:** Android destroyed your Activity while it was in the background. The "Don't keep activities" developer option does this every time. The screen reports `CANCELLED`, then starts a fresh run when the Activity is recreated. If Android killed the whole process, nothing is reported at all.
+**Fix:** keep the session ID your backend created, and show the screen with `WorkflowSessionSource.Resume(sessionId)` to continue from the current step. See [Resuming](/integrate/sdks/android/workflows/resuming). Turn the developer option off unless you're testing this case.
+
+## The screens are in English, not the language you set
+
+**Cause:** the Spanish or French strings aren't in the installed app. Two common reasons:
+- You ship an Android App Bundle with language splits on, so Play installs only the device's languages.
+- Your build sets `androidResources.localeFilters` (or `resConfigs`) without `es` and `fr`.
+
+The SDK falls back to English and logs a warning under the `DeepIDV` tag.
+**Fix:** turn off language splits in your app module, and include `es` and `fr` in any locale filter. See [Languages](/integrate/sdks/android/languages).
+
+```kotlin
+android {
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+}
+```
+
+## A release build fails or crashes after R8
+
+**Cause:** the SDK needs no R8 rules from you. Its own consumer rules, and those of its dependencies, apply to your build automatically. A problem here usually comes from a rule or dependency exclusion in your own build.
+**Fix:** remove any rules you added for `com.deepidv`, and don't exclude the SDK's transitive dependencies. If R8 still reports a missing class, send [support](mailto:support@deepidv.com) the SDK version and `build/outputs/mapping/release/missing_rules.txt`.
+
+## `CONFLICT` when showing a workflow
+
+| `error.apiCode` | Meaning | Fix |
+|---|---|---|
+| `ApiErrorCode.SESSION_ALREADY_STARTED` | `WorkflowSessionSource.Existing` was given a session that already started. | Use `WorkflowSessionSource.Resume`. |
+| `ApiErrorCode.SESSION_TERMINAL` | The session is finished (submitted, failed or expired). | Read the outcome with `fetchWorkflowState`, or create a new session. |
+| `ApiErrorCode.STEP_OUT_OF_ORDER` | `CustomFaceLivenessScreen` ran before the session reached its liveness step. | Run the earlier steps first. |
+
+## `CONFLICT` from an iGaming check
+
+**Cause:** `apiCode` is `ApiErrorCode.STEP_NOT_CONFIGURED`: the session's workflow has no matching anti-cheat, VPN or jurisdiction step.
+**Fix:** create the session on a workflow with that step.
+
+<Note>
+  **Android difference.** iOS reports this case differently. On Android, `checkAntiCheat`, `checkVPN`, `checkIPJurisdiction` and the guided flow all report it as `CONFLICT` with `ApiErrorCode.STEP_NOT_CONFIGURED`.
+</Note>
+
+## `VALIDATION` before the camera opens
+
+**Cause:** the workflow contains a step the SDK can't run. Supported steps are ID verification and face liveness.
+**Fix:** run the other steps elsewhere, or use a workflow with only these steps.
+
+## `AUTHENTICATION` or `AUTHORIZATION`
+
+**Cause:** the key or token in `apiKey` was rejected, by deepidv or by your proxy.
+**Fix:** in proxy mode, check your proxy accepts the user's token and adds the deepidv key. Never ship the deepidv key in the app.
+
+## `NETWORK` with a proxy on `http://`
+
+**Cause:** apps that target Android 9 or later block plain HTTP by default.
+**Fix:** serve your proxy over HTTPS. For local testing only, allow plain HTTP to `127.0.0.1` or `10.0.2.2` in your debug build's network security config.
+
+## `INSUFFICIENT_FUNDS`
+
+**Cause:** your organization's balance can't cover the check.
+**Fix:** top up in the Admin Console.
+
+## Re-verification says `USER_NOT_FOUND` or `NOT_PREVIOUSLY_VERIFIED`
+
+See the not-eligible reasons in [Re-verification](/integrate/sdks/android/re-verification). Most often the email doesn't match the email of the verified session, or the user was verified on a different workflow.
+
+## Contacting support
+
+Send [support](mailto:support@deepidv.com):
+
+- the SDK version and Android version, and the device model;
+- the session ID or re-verification ID;
+- `error.kind`, `error.apiCode` and `error.code`;
+- what the user saw, and roughly when.
+
+<Warning>
+  Don't send API keys, user tokens, or photos of anyone's ID or face. The session ID is enough for us to find the details.
+</Warning>

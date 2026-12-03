@@ -1,0 +1,116 @@
+---
+title: Installation
+description: "Add the deepidv Android SDK with Gradle, declare camera access, and understand how updates arrive."
+---
+
+## Add the dependency
+
+The SDK ships as two Maven artifacts with one version:
+
+| Artifact | What it holds |
+|---|---|
+| `com.deepidv:deepidv:1.3.1` | The screens (Compose). Brings `deepidv-core` with it. |
+| `com.deepidv:deepidv-core:1.3.1` | The headless API only: no Compose, no CameraX, no ML Kit. |
+
+Most apps add `deepidv`. Add `deepidv-core` alone if you only call the [headless API](/integrate/sdks/android/headless/document-and-identity).
+
+<Note>
+  Version 1.3.1 isn't on Maven Central yet. Until it is, build the SDK repository with `./gradlew publishToMavenLocal` and add `mavenLocal()` to the repositories below. Do the same to try any unreleased build.
+</Note>
+
+Make sure your build resolves from Maven Central, in `settings.gradle.kts`:
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+```
+
+Then add the SDK to your app module:
+
+<Tabs>
+  <Tab title="build.gradle.kts">
+    ```kotlin
+    dependencies {
+        implementation("com.deepidv:deepidv:1.3.1")         // screens + headless API
+        // implementation("com.deepidv:deepidv-core:1.3.1") // headless API only
+    }
+    ```
+  </Tab>
+  <Tab title="Version catalog">
+    ```toml gradle/libs.versions.toml
+    [versions]
+    deepidv = "1.3.1"
+
+    [libraries]
+    deepidv = { module = "com.deepidv:deepidv", version.ref = "deepidv" }
+    deepidv-core = { module = "com.deepidv:deepidv-core", version.ref = "deepidv" }
+    ```
+
+    ```kotlin app/build.gradle.kts
+    dependencies {
+        implementation(libs.deepidv)
+    }
+    ```
+  </Tab>
+</Tabs>
+
+Then import what you use, for example:
+
+```kotlin
+import com.deepidv.DeepIDVClient
+import com.deepidv.ui.workflow.DeepIDVWorkflowScreen
+```
+
+You don't need Android Studio for any of this: the SDK is plain Gradle. Core library desugaring isn't required.
+
+## Declare camera access
+
+The capture screens use the camera, so your app must declare the `CAMERA` permission in its `AndroidManifest.xml`. The SDK doesn't add it for you:
+
+```xml
+<uses-permission android:name="android.permission.CAMERA" />
+```
+
+Without it, Android refuses the permission without asking the user, and the camera screens report kind `CAMERA_PERMISSION_DENIED`.
+
+`deepidv-core` declares `android.permission.INTERNET`, which merges into your manifest. On its own, `deepidv-core` needs no camera permission.
+
+Each camera screen asks for the permission when it opens, if your app doesn't have it yet. If the user refuses, the screen explains it and offers **Open Settings**, which opens your app's settings. Your app also receives a failure with kind `DeepIDVException.Kind.CAMERA_PERMISSION_DENIED`.
+
+The SDK doesn't use the microphone or the photo library.
+
+## Play Data safety
+
+Google Play asks every app for a **Data safety** form. The SDK has no manifest of its own to declare this for you, so declare what it sends in your app's form. See [Privacy](/integrate/sdks/android/privacy) for the answers, and the values you declare only if your app passes them.
+
+## Custom fonts
+
+If you [brand the screens](/integrate/sdks/android/branding) with your own font, add the font files to your app's `res/font` and pass a `FontFamily` to `DeepIDVAppearance`. Include the 500 and 600 weights, which buttons and titles use.
+
+## R8, App Bundles and size
+
+- **R8 and ProGuard:** you add no rules. The SDK's own consumer rules, and those of its dependencies, apply to your build.
+- **Languages:** if you set the SDK's language and ship an Android App Bundle, turn off language splits. See [Languages](/integrate/sdks/android/languages).
+- **Size:** ML Kit face detection is bundled. In a universal APK it adds about 33 MB of native libraries across 4 ABIs, plus about 4 MB of models. Ship an App Bundle, or use ABI splits, so each device gets only its own ABI.
+- **Google artifacts:** ML Kit face detection pulls in `play-services-mlkit-face-detection`, `play-services-tasks` and `play-services-basement`. Detection still runs offline and without Google Play services, but expect these artifacts if you keep a dependency allow-list.
+
+## How updates arrive
+
+The SDK follows [semantic versioning](https://semver.org). Gradle resolves the exact version you write, so your app gets a new release only when you change the version and sync. Read the [changelog](/integrate/sdks/android/reference/changelog) before you update: minor releases can change defaults, and each one lists what to check under **Upgrading**.
+
+Keep both artifacts on the same version if you add both.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/integrate/sdks/android/quickstart">
+    Run your first verification.
+  </Card>
+  <Card title="Proxy mode" icon="shield" href="/integrate/sdks/android/proxy-mode">
+    Keep your API key off the device.
+  </Card>
+</CardGroup>
