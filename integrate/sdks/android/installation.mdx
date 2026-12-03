@@ -96,7 +96,12 @@ If you [brand the screens](/integrate/sdks/android/branding) with your own font,
 - **R8 and ProGuard:** you add no rules. The SDK's own consumer rules, and those of its dependencies, apply to your build.
 - **Languages:** if you set the SDK's language and ship an Android App Bundle, turn off language splits. See [Languages](/integrate/sdks/android/languages).
 - **Size:** ML Kit face detection is bundled. In a universal APK it adds about 33 MB of native libraries across 4 ABIs, plus about 4 MB of models. Ship an App Bundle, or use ABI splits, so each device gets only its own ABI.
-- **Google artifacts:** ML Kit face detection pulls in `play-services-mlkit-face-detection`, `play-services-tasks` and `play-services-basement`. Detection still runs offline and without Google Play services, but expect these artifacts if you keep a dependency allow-list.
+- **Google artifacts:** ML Kit face detection (`com.google.mlkit:face-detection`, with `common`, `vision-common` and `vision-interfaces`) pulls in more Google artifacts. Detection still runs offline and without Google Play services, but expect these if you keep a dependency allow-list:
+  - `com.google.android.gms`: `play-services-mlkit-face-detection`, `play-services-base`, `play-services-basement`, `play-services-tasks`
+  - `com.google.android.datatransport`: `transport-api`, `transport-backend-cct`, `transport-runtime`
+  - `com.google.firebase`: `firebase-components`, `firebase-annotations`, `firebase-encoders`, `firebase-encoders-json`
+
+  The data transport artifacts carry ML Kit's diagnostics to Google. See [Privacy](/integrate/sdks/android/privacy#diagnostics-from-ml-kit).
 
 ## How updates arrive
 
