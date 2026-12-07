@@ -20,6 +20,10 @@ fun BrandedVerification(client: DeepIDVClient, sessionId: String, onDone: () -> 
 }
 ```
 
+<Frame caption="The same two screens: deepidv default, an indigo dark brand with a serif font, and a yellow light brand with square corners and a bold condensed heading.">
+  <img src="/images/android/branding-compare.webp" alt="Six Android phone screens in two rows. Top: the capture screen in three brands, identical layout with slightly different fonts and green tones. Bottom: the 'We couldn't read your ID' retry screen with a blue button on white, an indigo button on dark navy, and a square yellow button with black text and a bold condensed heading on white." />
+</Frame>
+
 ## Options
 
 Every option is optional. Anything left `null` keeps the deepidv default; so does `Color.Unspecified` or an unspecified `Dp`.
@@ -54,6 +58,10 @@ Text on a color you set turns black or white, whichever reads better on it. A li
 Add your font files to your app's `res/font` and pass a `FontFamily` built from them. Include the 500 and 600 weights, which buttons and titles use; without them, Android synthesizes the weight. Check every screen after you change fonts. Text sizes follow the user's font size setting.
 
 ## Light and dark
+
+<Frame caption="The closing screen in light and dark.">
+  <img src="/images/android/appearance-light-dark.webp" alt="Two Android phone screens of 'Thanks, you're done': one white with dark text, one dark navy with white text." width="420" />
+</Frame>
 
 Without `colorScheme`, the SDK follows the system's dark theme setting. Set it when your app has a fixed appearance.
 

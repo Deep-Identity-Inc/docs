@@ -5,6 +5,10 @@ description: "Run deepidv's native face liveness check in an Android app: as a w
 
 Face liveness checks that a real person is in front of the camera, not a photo, a screen or a mask. The user moves closer to the camera; with the light challenge, the screen also flashes a short sequence of colors. deepidv scores the capture and decides whether it passed.
 
+<Frame caption="The ring fills as the user moves closer.">
+  <img src="/images/android/liveness-ring-sequence.webp" alt="Animation on an Android phone: a face in an oval, with a green ring filling around the oval and 'Slowly move closer, keep your face inside the oval'." width="280" />
+</Frame>
+
 ## Three ways to run it
 
 | | How | Use when |
@@ -16,6 +20,13 @@ Face liveness checks that a real person is in front of the camera, not a photo, 
 The challenge type (movement, or movement and light) and the pass threshold are set on the workflow step, not in the app.
 
 ## Screens and states
+
+<Frame>
+  <img src="/images/android/liveness-position.webp" alt="Front-camera screen: an oval with 'Position your face in the oval, then hold still while the screen flashes colors'." width="200" />
+  <img src="/images/android/liveness-ring.webp" alt="Front-camera screen: the oval with a green ring two-thirds filled and 'Slowly move closer'." width="200" />
+  <img src="/images/android/liveness-flash.webp" alt="The whole screen tinted green during the light challenge, with 'Hold still, keep looking at the screen'." width="200" />
+  <img src="/images/android/liveness-passed.webp" alt="Result screen: a green tick with 'Liveness confirmed, thanks, that's everything we need'." width="200" />
+</Frame>
 
 | State | Message |
 |---|---|
