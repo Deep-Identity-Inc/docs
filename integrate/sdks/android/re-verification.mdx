@@ -1,0 +1,98 @@
+---
+title: Re-verification
+description: "Confirm a returning user is the same person with a face liveness check, using ReVerifyScreen in the Android SDK."
+---
+
+Re-verification confirms that the person in front of the camera is a user who already passed verification. Use it for a login step-up, before a payout, or at a kiosk check-in. The user does a [face liveness](/integrate/sdks/android/face-liveness) check, and deepidv matches the face against that user's approved sessions.
+
+## Before you start
+
+- **Turn on re-verification** on the workflow in the Admin Console.
+- **Enrolment is automatic.** Every session approved on that workflow is enrolled after approval. Nothing in the app registers faces.
+- **You name the user.** Pass the email of a user in your organization who was verified on this workflow. The screen never asks the user for it. It's matched case-insensitively, and surrounding spaces are ignored. A face that belongs to someone else is not re-verified.
+
+## Show the screen
+
+```kotlin
+@Composable
+fun ReVerifyStep(client: DeepIDVClient, email: String, onDone: () -> Unit) {
+    ReVerifyScreen(
+        client = client,
+        workflowId = "YOUR_WORKFLOW_ID",
+        email = email,
+        onResult = { result ->
+            result
+                .onSuccess { outcome ->
+                    when (outcome) {
+                        // It's them. originalSessionId is their approved session.
+                        is ReVerifyResult.Verified -> showWelcomeBack()
+                        // Your own screen and copy.
+                        is ReVerifyResult.Failed -> showNotVerified(outcome.reason)
+                        else -> showGenericError()
+                    }
+                }
+                .onFailure { error ->
+                    val kind = (error as? DeepIDVException)?.kind
+                    if (kind != DeepIDVException.Kind.CANCELLED) showGenericError() // CANCELLED: closed by the user
+                }
+            onDone() // remove the screen
+        },
+    )
+}
+```
+
+<Warning>
+  **The screen draws nothing after `onResult` fires**: no confirmation, no failure screen, no Done button. Remove it and show your own screen.
+</Warning>
+
+As with workflows, confirm the outcome on your backend before granting anything valuable. If you use [proxy mode](/integrate/sdks/android/proxy-mode), have your proxy set `email` from the signed-in user.
+
+The screen has no `language` parameter: it uses `client.config.language`.
+
+## Screens and states
+
+| State | Message | Notes |
+|---|---|---|
+| Starting | **Getting ready** · Next, a quick check that it's really you | Close button shown. |
+| Face check | The [liveness check](/integrate/sdks/android/face-liveness#screens-and-states) | Close button shown. After a failed attempt, a banner explains why ("We couldn't match your face…", "The liveness check didn't pass…") with the attempts remaining. |
+| Sending | **Sending your check** · This only takes a moment | |
+| Deciding | **Checking it's you** · This can take a few seconds | |
+| Error | **That didn't work**, with **Try again** and **Close** | Network and capture errors. **Try again** repeats only the call that failed. |
+| Camera refused | **That didn't work**, with **Open Settings** and **Try again** | A close button is shown too. |
+| Camera refused, no retry left | **We couldn't continue**, with **Open Settings** and **Close** | No close button. |
+| Can't continue | **We couldn't continue**, with **Close** | |
+
+The close button ends it with a failure, kind `CANCELLED`. So does back while it gets ready, captures, sends or decides, and so does removing the screen before an outcome. On an error screen, back does what **Close** does and reports that error.
+
+<Note>
+  **On Android.** When the user refuses the camera, the screen offers **Open Settings** first, then **Try again** (or **Close** when no retry is left), because a refused permission stays refused on Android. A rotation never cancels and never repeats a call: mid-upload or mid-decision, nothing is sent twice; mid-capture, the camera restarts for the same attempt. Removing the screen mid-run reports `CANCELLED` once, and no call outlives the screen. If Android kills your app's process, nothing is reported. Uploads use the SDK's upload timeout and retry server errors; iOS sends them once. On iOS this screen is `client.makeReVerifyView`.
+</Note>
+
+## Results
+
+`onResult` fires exactly once.
+
+| Result | Meaning |
+|---|---|
+| Success: `ReVerifyResult.Verified(reVerificationId, originalSessionId, userId)` | Re-verified: matched one approved session in your organization on this workflow. `userId` is the user the email resolved to. |
+| Success: `ReVerifyResult.Failed(FailureReason.NotReVerified)` | The face was recognized, but it can't be re-verified for this workflow. Ends on the first occurrence. |
+| Success: `ReVerifyResult.Failed(FailureReason.AttemptsExhausted)` | The attempts ran out, usually because the face wasn't recognized. |
+| Success: `ReVerifyResult.Failed(FailureReason.NotEligible(reason))` | Re-verification can't run (below). Ends immediately, with no retry. |
+| Success: `ReVerifyResult.Failed(FailureReason.Expired)` | The re-verification expired or had already ended. Show the screen again to start a new one. |
+| Failure: `DeepIDVException` | An error the user closed on the error screen, or a blank `email` (kind `VALIDATION`, no screen). |
+| Failure: `DeepIDVException`, kind `CANCELLED` | Closed, backed out of, or removed before an outcome. |
+
+`FailureReason` is `ReVerifyResult.FailureReason`. Members are added to `ReVerifyResult`, `FailureReason` and `NotEligibleReason` in minor releases, so keep an `else` branch.
+
+### `NotEligibleReason`
+
+| Reason | Meaning | Fix |
+|---|---|---|
+| `NOT_FOUND` | The workflow doesn't exist for your organization, or re-verification isn't available to it. | Check the workflow ID. |
+| `DISABLED` | The workflow is inactive, or re-verification is off on it. | Turn it on in the Admin Console. |
+| `INSUFFICIENT_BALANCE` | Your balance can't cover the check. | Top up. |
+| `NOT_AUTHORIZED` | This API key can't use re-verification (for example, a sandbox key). | Use a live key. |
+| `USER_NOT_FOUND` | No user with this email in your organization. | Check the email you pass. The SDK never creates users. |
+| `NOT_PREVIOUSLY_VERIFIED` | The user has no approved session on this workflow. A session approved moments ago can land here briefly while it's prepared for matching. | Verify the user first, or retry shortly. |
+
+None of these can be fixed by the user, so show your own message rather than asking them to retry.

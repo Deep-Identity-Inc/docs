@@ -1,0 +1,83 @@
+---
+title: Document scan and identity verify
+description: "Headless Android SDK methods for images you already have: scanDocument reads an ID, verifyIdentity reads it and matches the face to a selfie."
+---
+
+The headless methods take images your app already has and return the analysis. No camera, no screens. They're `suspend` functions on `DeepIDVClient`, in the `deepidv-core` artifact.
+
+<Info>
+  These calls stand alone: they don't create a workflow session or a reviewable session in the Admin Console. For onboarding, prefer a [workflow](/integrate/sdks/android/workflows/run-a-workflow).
+</Info>
+
+## Images: `FileInput`
+
+| Type | Example |
+|---|---|
+| `FileInput.Bytes(ByteArray)` | `FileInput.Bytes(jpegBytes)` |
+| `FileInput.File(File)` | `FileInput.File(photoFile)` |
+| `FileInput.ContentUri(Uri, ContentResolver)` | `FileInput.ContentUri(uri, context.contentResolver)`, for what the photo picker returns |
+| `FileInput.Base64(String)` | Raw base64 or a `data:` URL |
+
+Images must be JPEG or PNG. The SDK uploads each one through a presigned URL before it calls the API, and that upload takes at most 15 MiB per image. An input it can't read fails with `VALIDATION` before any request is sent.
+
+## `scanDocument`
+
+Reads the fields on an ID.
+
+```kotlin
+suspend fun scan(client: DeepIDVClient, frontFile: File, backFile: File) {
+    val scan = client.scanDocument(
+        front = FileInput.File(frontFile),
+        back = FileInput.File(backFile),     // optional: omit for passports and single-sided IDs
+        type = DocumentType.DRIVERS_LICENSE, // or ID_CARD, PASSPORT, AUTO (the default)
+    )
+    Log.d("deepidv", "${scan.fullName} ${scan.documentNumber} ${scan.expirationDate}")
+    Log.d("deepidv", "confidence (0–1): ${scan.confidence}")
+}
+```
+
+- `DocumentType.AUTO` lets deepidv classify the document. It's the default here and on `verifyIdentity`. Don't pass it to the capture screens: they need the type up front.
+- Only the front is read. A back image is uploaded and its key returned, but not read separately.
+- Returns [`DocumentScanResult`](/integrate/sdks/android/document-capture#documentscanresult). Its `confidence` is **0 to 1**.
+
+## `verifyIdentity`
+
+Reads the ID, detects the face on it and in the selfie, and compares them.
+
+```kotlin
+suspend fun verify(client: DeepIDVClient, frontJpeg: ByteArray, selfieJpeg: ByteArray) {
+    val result = client.verifyIdentity(
+        documentFront = FileInput.Bytes(frontJpeg),
+        documentBack = null,                 // optional
+        selfie = FileInput.Bytes(selfieJpeg),
+        type = DocumentType.PASSPORT,
+    )
+    if (result.verified) {
+        Log.d("deepidv", "match (0–100): ${result.faceMatch.confidence} threshold: ${result.faceMatch.threshold}")
+    }
+}
+```
+
+### `IdentityVerifyResult`
+
+| Property | Type | Meaning |
+|---|---|---|
+| `verified` | `Boolean` | The overall outcome. |
+| `document` | `IdentityVerifyResult.Document` | The fields read, with `confidence` (0 to 100). |
+| `faceDetection` | `IdentityVerifyResult.FaceDetection` | `faceDetected`, `confidence` (0 to 100). |
+| `faceMatch` | `IdentityVerifyResult.FaceMatch` | `isMatch`, `confidence` and `threshold` (0 to 100). |
+| `overallConfidence` | `Double` | 0 to 100. |
+| `documentFrontKey`, `documentBackKey`, `selfieKey` | `String`, `String?`, `String` | Keys of the uploaded images. |
+
+<Warning>
+  Confidence scales differ: `DocumentScanResult.confidence` is 0 to 1, every confidence on `IdentityVerifyResult` is 0 to 100. The SDK passes them through unchanged.
+</Warning>
+
+## Errors
+
+Both methods throw `DeepIDVException`. The common kinds: `VALIDATION` (image format, size or an unreadable input, or a bad type), `INSUFFICIENT_FUNDS`, `RATE_LIMIT`, `NETWORK`, `TIMEOUT`. See [Errors](/integrate/sdks/android/reference/errors).
+
+## Getting the images
+
+- Use [`SelfieCaptureScreen`](/integrate/sdks/android/selfie) for the selfie and pass its `FileInput` straight in.
+- For a full capture flow with retries, use [`DeepIDVVerificationFlow`](/integrate/sdks/android/drop-in-verification), which calls `verifyIdentity` for you.

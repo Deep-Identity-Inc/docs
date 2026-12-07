@@ -289,6 +289,76 @@
                 ]
               }
             ]
+          },
+          {
+            "group": "Android",
+            "icon": "android",
+            "pages": [
+              {
+                "group": "Get started",
+                "pages": [
+                  "integrate/sdks/android/overview",
+                  "integrate/sdks/android/quickstart",
+                  "integrate/sdks/android/installation",
+                  "integrate/sdks/android/choose-an-integration",
+                  "integrate/sdks/android/ai-agents"
+                ]
+              },
+              {
+                "group": "Workflows",
+                "pages": [
+                  "integrate/sdks/android/workflows/run-a-workflow",
+                  "integrate/sdks/android/workflows/resuming",
+                  "integrate/sdks/android/workflows/results",
+                  "integrate/sdks/android/workflows/failures"
+                ]
+              },
+              {
+                "group": "Components",
+                "pages": [
+                  "integrate/sdks/android/document-capture",
+                  "integrate/sdks/android/document-capture-screens",
+                  "integrate/sdks/android/selfie",
+                  "integrate/sdks/android/face-liveness",
+                  "integrate/sdks/android/re-verification",
+                  "integrate/sdks/android/drop-in-verification"
+                ]
+              },
+              {
+                "group": "Headless API",
+                "pages": [
+                  "integrate/sdks/android/headless/document-and-identity",
+                  "integrate/sdks/android/headless/liveness",
+                  "integrate/sdks/android/headless/igaming"
+                ]
+              },
+              {
+                "group": "Customize",
+                "pages": [
+                  "integrate/sdks/android/branding",
+                  "integrate/sdks/android/languages",
+                  "integrate/sdks/android/camera"
+                ]
+              },
+              {
+                "group": "Production",
+                "pages": [
+                  "integrate/sdks/android/security-and-api-keys",
+                  "integrate/sdks/android/proxy-mode",
+                  "integrate/sdks/android/privacy",
+                  "integrate/sdks/android/troubleshooting"
+                ]
+              },
+              {
+                "group": "Reference",
+                "pages": [
+                  "integrate/sdks/android/reference/configuration",
+                  "integrate/sdks/android/reference/errors",
+                  "integrate/sdks/android/reference/results",
+                  "integrate/sdks/android/reference/changelog"
+                ]
+              }
+            ]
           }
         ]
       },

@@ -1,0 +1,60 @@
+---
+title: Resuming a session
+description: "Continue an unfinished workflow session from its current step after the user closes the app, cancels, hits an error, or Android kills your app's process."
+---
+
+A run can stop before the session is finished: the user cancels, the app is closed, Android kills its process, or a step ends on an error. The session stays open on deepidv, so continue it instead of creating a new one.
+
+```kotlin
+DeepIDVWorkflowScreen(
+    client = client,
+    source = WorkflowSessionSource.Resume(sessionId),
+) { result ->
+    // handle the result
+}
+```
+
+`Resume` works on any session that isn't finished, whether or not it has started. The screen opens on **Preparing your verification** and continues from the session's current step.
+
+<Note>
+  **On Android.** Process death isn't resumed for you. When Android kills your app's process, no `onResult` runs, and a screen shown again starts over from its source: a `Create` source opens a new session, and an `Existing` source fails with `CONFLICT` once the session has started. Keep the session ID (in saved state, or on your backend) and show the screen with `WorkflowSessionSource.Resume(sessionId)`. The same applies when Android destroys your Activity without a configuration change ("Don't keep activities"): `onResult` first receives `CANCELLED`, then a fresh run starts from the source.
+</Note>
+
+## What carries over
+
+| | On resume |
+|---|---|
+| Completed steps | Kept. The final `WorkflowRunResult` covers the whole session. |
+| Attempts | Kept. Attempts used before the resume stay used. |
+| Photos from the earlier run | Not kept. The current step starts again from its beginning: the document picker for ID verification, a new capture for liveness. |
+
+## Check before you resume
+
+To decide whether to offer "Continue verification", read the state first:
+
+```kotlin
+suspend fun checkSession(client: DeepIDVClient, sessionId: String) {
+    try {
+        val state = client.resumeWorkflowSession(sessionId)
+        val attemptsLeft = state.attemptsRemaining // null when unlimited
+        val lastFailure = state.steps.mapNotNull { it.failure }.lastOrNull()
+        // Offer to continue, and explain lastFailure if there was one.
+    } catch (e: DeepIDVException) {
+        if (e.apiCode != ApiErrorCode.SESSION_TERMINAL) throw e
+        // Finished already: read the outcome instead.
+        val final = client.fetchWorkflowState(sessionId)
+    }
+}
+```
+
+## When resuming fails
+
+| Situation | Result |
+|---|---|
+| The session is finished (submitted, completed, failed or expired) | The screen shows an error. When the user closes it: a failure with kind `CONFLICT` and `apiCode == ApiErrorCode.SESSION_TERMINAL` |
+| The session ID doesn't exist for your organization | A failure with kind `NOT_FOUND` |
+| The session expired while the user was away | A success with `sessionFailure?.code == WorkflowSessionFailure.Code.SESSION_EXPIRED`, or `CONFLICT` if it had already expired |
+
+<Tip>
+  Store the session ID on your backend with the user. If the app is reinstalled, your backend can still hand back the open session.
+</Tip>

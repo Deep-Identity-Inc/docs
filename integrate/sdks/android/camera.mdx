@@ -1,0 +1,68 @@
+---
+title: Camera
+description: "Choose the front or back camera for document capture in the Android SDK, for phones, tablets and kiosks."
+---
+
+## Which camera for the document
+
+| Setup | Use |
+|---|---|
+| Phone, user holds the phone and points it at their ID | `DocumentCamera.BACK` |
+| Tablet or kiosk facing the user, user holds the ID up to the screen | `DocumentCamera.FRONT` (the default) |
+
+The selfie and face liveness always use the front camera. If the device lacks the camera you choose for the document, the other one opens.
+
+Set the default for every screen in the config:
+
+```kotlin
+val client = DeepIDVClient(
+    DeepIDVConfig(
+        apiKey = userToken,
+        baseUrl = proxyUrl,
+        documentCamera = DocumentCamera.BACK,
+    ),
+)
+```
+
+Or for one screen only, with `documentCamera` on `DeepIDVWorkflowScreen`, `DeepIDVVerificationFlow` or `DocumentScannerScreen`:
+
+```kotlin
+DeepIDVWorkflowScreen(client = client, sessionId = sessionId, documentCamera = DocumentCamera.BACK) { result -> /* … */ }
+```
+
+The per-screen value wins over the config.
+
+<Warning>
+  The default is `DocumentCamera.FRONT`. If your app runs on phones, set `documentCamera` to `DocumentCamera.BACK`. Apps upgrading from the pre-release Android SDK, which used the back camera, should check this. See the [changelog](/integrate/sdks/android/reference/changelog).
+</Warning>
+
+## Photo quality
+
+Document photos are taken at the largest size the camera offers, up to 12 MP (4032 × 3024), then cut to the frame on screen. Cameras with more pixels (48 MP) are used at 12 MP. Preview, analysis and the photo are all 4:3, so the photo shows what the preview showed.
+
+With the front camera, the document preview isn't mirrored: the user sees the card as it is, so its text reads the right way round. The uploaded photo isn't mirrored either.
+
+## Center Stage
+
+There is no Center Stage on Android, so there is nothing to turn off.
+
+<Note>
+  **On Android.** On iPads with Center Stage, the iOS SDK turns it off during document capture. Android has no equivalent setting.
+</Note>
+
+## CameraX
+
+The SDK's camera screens use CameraX, through the process-wide `ProcessCameraProvider`. When an SDK camera starts, it unbinds every use case bound to that provider, including your app's. Rebind yours after the SDK screen closes. When an SDK camera stops, it unbinds only its own. No CameraX type appears in the SDK's API.
+
+The screen stays awake while a camera is capturing.
+
+## Kiosks and fixed tablets
+
+- Mount the tablet so the front camera is at the user's chest or face height.
+- Light the area evenly from the front; avoid a window behind the user.
+- Lock the orientation. Turning the device during a scan restarts the camera: in a workflow, the step carries on and nothing is sent twice; `DocumentScannerScreen` starts the capture again from the front.
+- Use [proxy mode](/integrate/sdks/android/proxy-mode) even on managed devices: kiosks are physically accessible.
+
+## Permission
+
+Your app declares `android.permission.CAMERA` in its manifest; the SDK doesn't add it. Each camera screen asks the user for it when it opens. See [Installation](/integrate/sdks/android/installation#declare-camera-access).

@@ -1,0 +1,55 @@
+---
+title: Drop-in verification
+description: "DeepIDVVerificationFlow runs document capture, a selfie and identity verification in one Android composable, without a workflow."
+---
+
+`DeepIDVVerificationFlow` runs a complete ID-and-selfie verification without a workflow: the document picker, guided front and back capture, the selfie, then [`verifyIdentity`](/integrate/sdks/android/headless/document-and-identity). It returns the analysis to your app.
+
+<Info>
+  For new integrations, prefer a [workflow](/integrate/sdks/android/workflows/run-a-workflow). Workflows add face liveness, document recognition during capture, retries, configurable rules, and one reviewable session in the Admin Console. This flow doesn't include face liveness.
+</Info>
+
+```kotlin
+@Composable
+fun GuidedVerification(client: DeepIDVClient, onDone: () -> Unit) {
+    DeepIDVVerificationFlow(client = client) { result ->
+        result
+            .onSuccess { outcome ->
+                Log.d("deepidv", "verified: ${outcome.identity.verified}")
+                Log.d("deepidv", "face match (0–100): ${outcome.identity.faceMatch.confidence}")
+            }
+            .onFailure { error ->
+                val kind = (error as? DeepIDVException)?.kind
+                if (kind != DeepIDVException.Kind.CANCELLED) Log.w("deepidv", "verification failed: $kind")
+            }
+        onDone() // remove the screen
+    }
+}
+```
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `client` | `DeepIDVClient` | required | |
+| `modifier` | `Modifier` | `Modifier` | Applied to the screen. |
+| `igamingSessionId` | `String?` | `null` | Runs the [anti-cheat check](/integrate/sdks/android/headless/igaming#in-the-drop-in-view) on the selfie, against this session. |
+| `documentCamera` | `DocumentCamera?` | `null` | Camera for the document, for this flow only. |
+| `onResult` | `(Result<DeepIDVVerificationResult>) -> Unit` | required | Called once. |
+
+With `igamingSessionId`, an anti-cheat `Block` action ends the flow with kind `ANTI_CHEAT_BLOCKED`. Every other verdict is on the result for you to act on.
+
+<Note>
+  **On Android.** A session whose workflow has no anti-cheat step ends the flow with `CONFLICT` and `apiCode == ApiErrorCode.STEP_NOT_CONFIGURED`, so the check is never skipped silently. The flow survives rotation without sending a call twice. Leaving it mid-flow (back, your app navigating away, or removing it) reports `CANCELLED` once. If Android kills your app's process, nothing is reported, and the flow starts over when it's shown again. The client and `igamingSessionId` are read once; wrap the flow in `key(…) { … }` to start a new one.
+</Note>
+
+## `DeepIDVVerificationResult`
+
+| Property | Type | Meaning |
+|---|---|---|
+| `identity` | `IdentityVerifyResult` | `verified`, the document fields, face detection, face match and `overallConfidence`. See [Results](/integrate/sdks/android/reference/results). |
+| `antiCheat` | `AntiCheatResult?` | Set when you passed `igamingSessionId`. |
+
+`identity.verified` comes from the device. Store or re-check results on your backend before you rely on them.
+
+## Screens
+
+The flow uses the same [document camera](/integrate/sdks/android/document-capture-screens) (without recognition) and [selfie](/integrate/sdks/android/selfie) screens, then shows **Verifying your identity** while it uploads and checks. With `igamingSessionId`, **Checking your photo** comes first.

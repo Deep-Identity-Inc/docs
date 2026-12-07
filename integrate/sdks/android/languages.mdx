@@ -1,0 +1,65 @@
+---
+title: Languages
+description: "The Android SDK's screens in English, Spanish and French: how the language is chosen and how to set it."
+---
+
+The SDK's screens are available in **English**, **Spanish** and **French**.
+
+## How the language is chosen
+
+1. `DeepIDVConfig.language`, if you set it.
+2. Otherwise, the first of the user's languages (in your device's language settings, or your app's own language if the user picked one for it) that the SDK has.
+3. Otherwise, English.
+
+The SDK chooses the language itself. Your app doesn't need Spanish or French resources of its own for the SDK's screens to use them.
+
+## Set it explicitly
+
+If your app has its own language setting, pass it so the SDK matches:
+
+```kotlin
+val client = DeepIDVClient(
+    DeepIDVConfig(
+        apiKey = userToken,
+        baseUrl = proxyUrl,
+        language = DeepIDVLanguage.SPANISH, // ENGLISH, SPANISH, FRENCH, or null to follow the device
+    ),
+)
+```
+
+`SelfieCaptureScreen` and `DocumentTypePicker` take no client. Pass the same value as their `language` parameter.
+
+<Note>
+  **On Android.** The language is per client: each client's `language` applies only to that client's screens, and your app's own locale is untouched. On iOS the language applies to the whole app, and the client created last wins.
+</Note>
+
+## Builds that filter languages
+
+- If your build sets `androidResources.localeFilters` (or the older `resConfigs`), include `es` and `fr`. Otherwise the SDK falls back to English and logs a warning under the `DeepIDV` tag.
+- If you set a language (in `DeepIDVConfig.language` or a screen's `language`) and ship an Android App Bundle, turn off language splits. Otherwise Play installs only the device's languages, and the SDK falls back to English with the same warning:
+
+  ```kotlin app/build.gradle.kts
+  android {
+      bundle {
+          language {
+              enableSplit = false
+          }
+      }
+  }
+  ```
+
+  Following the device language needs neither: Play always installs the device's languages.
+
+## What's translated
+
+Every line the SDK shows: instructions, document names on the capture screen, buttons, errors, retries, the closing screen and TalkBack announcements. A document's official name keeps its own spelling (for example "UK Driving Licence").
+
+Your own copy around the SDK (for example the screen after `onResult`) is yours to translate. The SDK's `DeepIDVException.message` and `WorkflowFailure.message` are developer strings in English; don't show them to users.
+
+## Custom wording
+
+To change a line, define a string resource with the same `deepidv_*` name in your app, in each language you support. Your app's resource overrides the SDK's own. If you need different wording across the product, contact [support](mailto:support@deepidv.com).
+
+<Note>
+  **On Android.** The iOS SDK's wording can't be changed. On Android, Gradle's resource merging lets your app's strings replace the SDK's.
+</Note>

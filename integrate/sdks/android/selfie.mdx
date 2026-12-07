@@ -1,0 +1,77 @@
+---
+title: Selfie
+description: "Capture a selfie with face guidance in the Android SDK, inside a workflow or on its own with SelfieCaptureScreen."
+---
+
+The selfie screen guides the user to a centered, well-framed face and takes the photo automatically. In a [workflow](/integrate/sdks/android/workflows/run-a-workflow) it follows the document capture, and deepidv matches it against the face on the ID. On its own, `SelfieCaptureScreen` returns the photo to your app.
+
+## Screens and states
+
+| State | Message | Oval |
+|---|---|---|
+| No face yet | **Position your face in the oval** · The photo will be taken automatically | White, pulsing |
+| Too far | **Move a little closer** · Your face should fill the oval | Blue |
+| Off center | **Center your face in the oval** · Look straight at the screen | Blue |
+| Several faces | **Only your face, please** · Make sure no one else is in view | Amber |
+| Ready | **Hold still…** · Taking the photo | Green |
+| Taken | **Got it!** · Your selfie was taken, with the photo frozen in the oval | Green, with a tick |
+
+If the photo hasn't been taken after a few seconds, **Having trouble? Take the photo yourself** and a shutter button appear. The **✕**, or system back, closes the camera with `CANCELLED`. The selfie always uses the front camera.
+
+## On its own: `SelfieCaptureScreen`
+
+`SelfieCaptureScreen` doesn't call deepidv. It returns the photo as a `FileInput`, for example to pass to [`verifyIdentity`](/integrate/sdks/android/headless/document-and-identity).
+
+```kotlin
+@Composable
+fun SelfieStep(client: DeepIDVClient, onSelfie: (FileInput) -> Unit, onClose: () -> Unit) {
+    SelfieCaptureScreen(
+        onResult = { result ->
+            result
+                .onSuccess { selfie -> onSelfie(selfie) } // hand it on, then remove this screen
+                .onFailure { error ->
+                    val kind = (error as? DeepIDVException)?.kind
+                    if (kind != DeepIDVException.Kind.CANCELLED) Log.w("deepidv", "selfie failed: $kind")
+                    onClose()
+                }
+        },
+        language = client.config.language, // the screen takes no client
+    )
+}
+
+// For example in your view model, so the call outlives the screen:
+suspend fun verify(client: DeepIDVClient, documentFront: FileInput, selfie: FileInput) {
+    val verification = client.verifyIdentity(
+        documentFront = documentFront,
+        selfie = selfie,
+        type = DocumentType.DRIVERS_LICENSE,
+    )
+    Log.d("deepidv", "verified: ${verification.verified}")
+}
+```
+
+| Parameter | Type | Description |
+|---|---|---|
+| `onResult` | `(Result<FileInput>) -> Unit` | Called once with the JPEG, or an error: `CANCELLED`, `CAMERA_PERMISSION_DENIED`, `CAPTURE_FAILED`. |
+| `modifier` | `Modifier` | Applied to the screen. |
+| `language` | `DeepIDVLanguage?` | The screen's language. `null` (the default) follows the device. |
+
+The callback isn't the last parameter, so pass `onResult` by name.
+
+<Note>
+  **On Android.** After auto-capture, the photo is held in the oval for about 900 ms before `onResult` fires; back during that hold reports `CANCELLED`. If your app navigates away from the screen, nothing is reported. If the app goes to the background before a result, the capture is dropped without reporting and starts over when the user comes back. The screen takes no client, so its language comes from its own `language` parameter. Face guidance uses ML Kit face detection, which is bundled with the SDK: it works offline and without Google Play services. See [Overview](/integrate/sdks/android/overview) for its size.
+</Note>
+
+## Guidance for your users
+
+| Do | Don't |
+|---|---|
+| Face a window or a soft light | Sit with a bright window or lamp behind you |
+| Hold the phone at eye level | Look down at the phone from below |
+| Take off sunglasses and hats | Cover part of your face |
+| Be the only person in view | Have someone else in the frame |
+
+## Related
+
+- [Face liveness](/integrate/sdks/android/face-liveness): proves the person is present, beyond a single photo
+- [Failures and retries](/integrate/sdks/android/workflows/failures): selfie failures in workflows
