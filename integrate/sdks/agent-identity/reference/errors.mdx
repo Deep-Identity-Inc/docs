@@ -1,0 +1,107 @@
+---
+title: "Errors"
+description: "Every error the Agent Identity SDK raises, what causes each, which ones to retry, and the fields they carry."
+---
+
+Every error the SDK raises is a `GetaiError`, so `except GetaiError` catches all of them. Messages never contain headers, request bodies, tokens or keys, so credentials can't leak through a traceback.
+
+```mermaid
+classDiagram
+    class GetaiError
+    class TransportError
+    class AttestationError {
+        +reason: str
+    }
+    class APIError {
+        +status: int | None
+        +code: str | None
+        +body: Any
+    }
+    class InvalidInputError {
+        +field: str | None
+    }
+    class AuthenticationError
+    class PermissionDeniedError
+    class NotEntitledError
+    class OperatorSuspendedError
+    class VocRequiredError {
+        +reason: str | None
+    }
+    class NotFoundError
+    class ConflictError
+    class RateLimitError {
+        +retry_after: float | None
+    }
+
+    GetaiError <|-- TransportError
+    GetaiError <|-- AttestationError
+    GetaiError <|-- APIError
+    APIError <|-- InvalidInputError
+    APIError <|-- AuthenticationError
+    APIError <|-- PermissionDeniedError
+    PermissionDeniedError <|-- NotEntitledError
+    PermissionDeniedError <|-- OperatorSuspendedError
+    PermissionDeniedError <|-- VocRequiredError
+    APIError <|-- NotFoundError
+    APIError <|-- ConflictError
+    APIError <|-- RateLimitError
+```
+
+## What raises each error
+
+| Error | When | Retry? |
+| ----- | ---- | ------ |
+| `TransportError` | The network failed, a timeout hit, or the answer wasn't readable. Also raised when a list returns a cursor it already returned. | The SDK already retried safe calls. Retry later. |
+| `AttestationError` | A signed request doesn't verify. `reason` says why: see [Lookup and verification](/integrate/sdks/agent-identity/reference/lookup-and-verification#attestationerrorreason). | No. Refuse the request. |
+| `InvalidInputError` | A bad value, caught before any request (`status` is `None`) or refused by the server (`400`, `422`). `field` names it when known. | No. Fix the input. |
+| `AuthenticationError` | The API key is wrong or revoked (`401`), or the AI agent's sign-in was refused. | No. Check the credential. |
+| `PermissionDeniedError` | Forbidden (`403`). | No. |
+| `NotEntitledError` | Your organization doesn't have the Agent Pay entitlement. | No. |
+| `OperatorSuspendedError` | Your organization's access has been suspended. | No. |
+| `VocRequiredError` | Your organization's verification isn't complete. `reason` is `no_admin_user`, `no_verification_session` or `no_passing_session`. | No. Complete the verification. |
+| `NotFoundError` | No such AI agent or key in your organization (`404`). | No. |
+| `ConflictError` | The request conflicts with the current state (`409`): a third active key, a duplicate key, or a change the AI agent's state doesn't allow. | No. Change the state first. |
+| `RateLimitError` | Too many requests (`429`). `retry_after` is in seconds when the server says. | The SDK retries on its own first. Back off if it still raises. |
+| `APIError` | Any other error response, for example a `5xx`. | Retry later. |
+
+## Fields on API errors
+
+```python
+from getai_sdk import APIError, GetaiClient
+
+client = GetaiClient()
+
+try:
+    client.agents.get("ASID-AGT-DOES-NOT-EXIST")
+except APIError as err:
+    print(err.status)  # 404
+    print(err.code)    # the server's error code, if it sent one
+    print(err.body)    # the parsed error body of the response
+```
+
+The server's error code takes priority over the HTTP status when both are present, because some statuses are shared. For example, `voc_required` and `key_limit` are both `409`, and they raise `VocRequiredError` and `ConflictError`.
+
+## Handling errors
+
+```python
+from getai_sdk import (
+    AuthenticationError,
+    GetaiError,
+    RateLimitError,
+    TransportError,
+    VocRequiredError,
+)
+
+try:
+    agent = client.agents.register(name="invoice-bot")
+except VocRequiredError as err:
+    print("Finish verification first:", err.reason)
+except RateLimitError as err:
+    print("Slow down. Retry after", err.retry_after)
+except AuthenticationError:
+    print("Check GETAI_API_KEY")
+except TransportError:
+    print("Network problem. Try again.")
+except GetaiError as err:
+    print("Something else:", err)
+```

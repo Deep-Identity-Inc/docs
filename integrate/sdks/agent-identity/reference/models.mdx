@@ -1,0 +1,91 @@
+---
+title: "Models"
+description: "Reference for the response models of the Agent Identity SDK: Agent, AgentPage, SelfAsserted, Key and AgentRecord."
+---
+
+The models are frozen dataclasses. Timestamps are timezone-aware `datetime` values. A model that doesn't match what the server sent raises `TransportError` instead of returning partial data.
+
+```python
+from getai_sdk import Agent, AgentPage, AgentRecord, AgentStatus, Key, RecordKey, SelfAsserted
+```
+
+`AgentStatus` is `"active"`, `"suspended"` or `"revoked"`.
+
+## `Agent`
+
+What your clients return for an AI agent in your organization.
+
+| Field | Type | Meaning |
+| ----- | ---- | ------- |
+| `asid` | `str` | The AI agent's identifier. |
+| `name` | `str` | Its name. |
+| `description` | `str \| None` | What it does. |
+| `status` | `AgentStatus` | `active`, `suspended` or `revoked`. |
+| `require_dpop` | `bool` | Whether it must use DPoP-bound tokens. |
+| `self_asserted` | `SelfAsserted` | The labels the operator wrote. Always present. |
+| `active_key_count` | `int` | How many active keys it has. |
+| `created_at` | `datetime` | When it was registered. |
+| `updated_at` | `datetime` | When it last changed. |
+| `suspended_at` | `datetime \| None` | When it was suspended, if it is. |
+| `revoked_at` | `datetime \| None` | When it was revoked, if it was. |
+
+## `SelfAsserted`
+
+Labels the operator wrote about the AI agent. They aren't verified.
+
+| Field | Type |
+| ----- | ---- |
+| `vendor`, `model`, `version`, `homepage`, `contact` | `str \| None` |
+
+## `AgentPage`
+
+One page of a list.
+
+| Field | Type | Meaning |
+| ----- | ---- | ------- |
+| `items` | `list[Agent]` | The AI agents on this page. |
+| `next_cursor` | `str \| None` | `None` on the last page. |
+
+## `Key`
+
+An AI agent's key, as your clients return it.
+
+| Field | Type | Meaning |
+| ----- | ---- | ------- |
+| `kid` | `str` | The key's identifier. |
+| `alg` | `str` | `EdDSA` or `ES256`. |
+| `status` | `str` | `active`, `revoked` or `expired`. |
+| `public_jwk` | `dict` | The public key as a JWK. |
+| `label` | `str \| None` | The name you gave it. |
+| `expires_at` | `datetime` | When it expires. |
+| `revoked_at` | `datetime \| None` | When it was revoked, if it was. |
+
+## `AgentRecord`
+
+The public record that `lookup()` and `verify_attestation()` return. It carries only what's public.
+
+| Field | Type | Meaning |
+| ----- | ---- | ------- |
+| `asid` | `str` | The identifier. |
+| `kind` | `str` | `key` for an operator-run AI agent, `oauth_client` for a personal one. |
+| `status` | `AgentStatus` | Its state. |
+| `status_changed_at` | `datetime \| None` | When the state last changed. |
+| `verified` | `bool` | The registry's verification flag. |
+| `verified_at` | `datetime \| None` | When it was set. |
+| `created_at` | `datetime` | When it was registered. |
+| `name` | `str \| None` | Its name (`key` kind). |
+| `keys` | `list[RecordKey] \| None` | Its keys (`key` kind). |
+| `require_dpop` | `bool \| None` | Whether it requires DPoP (`key` kind). |
+| `self_asserted` | `dict[str, str] \| None` | The operator's labels, as a plain dict (`key` kind). Not verified. |
+| `product` | `str \| None` | The product (`oauth_client` kind). |
+
+### `RecordKey`
+
+| Field | Type |
+| ----- | ---- |
+| `kid` | `str` |
+| `alg` | `str` |
+| `public_jwk` | `dict` |
+| `status` | `str` |
+| `expires_at` | `datetime` |
+| `revoked_at` | `datetime \| None` |

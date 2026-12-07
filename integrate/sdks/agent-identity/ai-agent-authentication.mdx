@@ -1,0 +1,145 @@
+---
+title: "AI agent authentication"
+description: "How an AI agent signs in to getai as itself with AgentIdentity, and how it calls the MCP endpoint with mcp_session or your own HTTP client."
+---
+
+This page is for the code that runs **inside** an AI agent. It covers how the AI agent signs in to getai as itself, and how it calls getai's MCP endpoint. The AI agent needs only two things: its **ASID** and its **private key**. It never holds the organization's API key.
+
+The operator registers the AI agent and creates its key: see [Operating AI agents](/integrate/sdks/agent-identity/operating-ai-agents). To prove to someone else's tool who it is, an AI agent signs its requests: see [Request attestation](/integrate/sdks/agent-identity/request-attestation).
+
+## How it signs in
+
+`AgentIdentity` does the whole exchange:
+
+1. It signs a short-lived **client assertion** (a JWT, valid for 60 seconds) with the private key. It names the AI agent as both issuer and subject.
+2. It sends the assertion to the token endpoint with the OAuth *client credentials* grant. No password or secret is involved: the signature is the proof.
+3. getai checks the assertion against the AI agent's registered public keys and returns a short-lived **access token**.
+4. Each call to the MCP endpoint carries the token and a **DPoP proof**: a fresh signature, made with the same private key, over that request's method and URL and over the token. A stolen token is useless without the key, and a captured proof can't be used for a different request.
+5. The SDK renews the token before it expires (after 80% of its lifetime), and does so for you the next time you make a call.
+
+You don't have to deal with any of that, only create the identity and use it.
+
+## Creating an identity
+
+```python
+import os
+
+from getai_sdk import AgentIdentity, AgentKey
+
+identity = AgentIdentity(
+    os.environ["GETAI_ASID"],
+    AgentKey.from_env("GETAI_PRIVATE_KEY"),  # the PEM text; or AgentKey.from_file(path)
+)
+```
+
+| Argument | Meaning |
+| -------- | ------- |
+| `asid` | The AI agent's identifier. |
+| `key` | Its `AgentKey`. |
+| `dpop` | `True` by default. Leave it on. If the AI agent was registered with `require_dpop`, signing in without it fails. |
+| `base_url` | The MCP host. Default `https://mcp.deepidv.com`, or `GETAI_MCP_BASE_URL` if set. |
+| `resource_url` | The MCP endpoint, if it isn't `{base_url}/v1/agent-mcp`. |
+| `timeout` | Seconds for the token request. Default 30. |
+
+Create **one identity per process** and share it. It keeps one token, and it's safe to use from several threads or async tasks at once: if two callers need a new token at the same moment, only one request is made.
+
+An `AgentIdentity` holds the key it was given. After you [rotate the key](/integrate/sdks/agent-identity/operating-ai-agents#rotating-a-key-without-downtime), create a new identity with the new key, then retire the old one.
+
+## Calling the MCP endpoint
+
+### With `mcp_session()`
+
+If you've installed the extra (`pip install "getai-sdk[mcp]"`), the SDK gives you an initialized MCP client session:
+
+```python
+async with identity.mcp_session() as session:
+    tools = await session.list_tools()
+
+    for tool in tools.tools:
+        print(tool.name)
+
+    result = await session.call_tool("list_mandates", {})
+```
+
+It works with MCP Python SDK 1.x and 2.x. Which tools exist, and what their arguments mean, is described by getai's own documentation for its MCP service: ask the session for `list_tools()` to see what your AI agent can use.
+
+### With your own HTTP client
+
+For a framework with its own MCP client, or for plain HTTP, give the client the identity's auth object. It adds the token and the DPoP proof to each request, fetches or renews the token itself, and works with sync and async clients:
+
+```python
+import httpx
+
+async with httpx.AsyncClient(auth=identity.httpx_auth()) as http:
+    response = await http.post(
+        identity.resource_url,
+        json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+        headers={"Accept": "application/json, text/event-stream"},
+    )
+```
+
+MCP Python SDK 2.x talks through `httpx2`, not `httpx`, and the two aren't interchangeable. For a client from that library, ask for the matching auth object: `identity.httpx_auth("httpx2")`.
+
+### Getting the token yourself
+
+`identity.token()` (and `await identity.atoken()` in async code) returns a current access token, renewed when needed. With DPoP on, which is the default, the token alone is **not enough**: every request also needs its own proof, so prefer `httpx_auth()`. Use the raw token only when you've turned DPoP off and the AI agent doesn't require it (`dpop=False`), in which case it is sent as `Authorization: Bearer <token>`.
+
+`token()` waits for the network. In async code use `atoken()`.
+
+## What it protects against
+
+- **The token only goes to the MCP endpoint.** If a request is for another host, the auth object raises an error and nothing is sent. Use `attestation_auth()` for calls to other parties: it never carries the token.
+- **Redirects.** httpx doesn't follow redirects unless you ask it to, and `mcp_session()` doesn't. If you turn `follow_redirects` on for a client that uses `httpx_auth()`, httpx drops the `Authorization` header when a redirect goes to another host, so the token isn't sent. It does copy the `DPoP` header, which is bound to the original URL and can't be used with the token elsewhere. Still, leave redirects off for MCP calls.
+- **No secrets in messages.** Errors never contain the token, the assertion or the key.
+
+## When a call is refused
+
+If the MCP endpoint answers `401`, the auth object throws the token away, gets a new one and retries the request **once**. If the second try also fails, you get that `401` back and the SDK doesn't loop. A `401` after a fresh token almost always means the AI agent itself was refused: check its state and its keys.
+
+Errors from the token request itself are SDK errors:
+
+| Error | Meaning |
+| ----- | ------- |
+| `AuthenticationError` | getai refused the sign-in. The message is the OAuth error, for example `invalid_client`. Possible causes: the key isn't registered or was revoked or expired, the ASID is wrong, the AI agent is suspended or revoked, or `dpop=False` for an AI agent that requires DPoP (the message then says to create the identity with `dpop=True`). |
+| `RateLimitError` | Too many sign-ins. `retry_after` says how long to wait. Keep one identity so the token is reused. |
+| `APIError` | A server-side problem (a `5xx`). |
+| `TransportError` | The endpoint couldn't be reached, or its answer wasn't a token. The message names the kind of failure but not details. |
+
+Fix a refused sign-in from the operator's side: [`getai agents show ASID`](/integrate/sdks/agent-identity/operating-ai-agents) and `getai keys list ASID` show whether the AI agent is `active` and which keys are `active` and unexpired.
+
+## Running it in production
+
+- **Keep the key out of your code.** Read it from a secret store or an environment variable (`AgentKey.from_env`), or from a file with mode 0600.
+- **Keep the clock right.** The assertion and each proof carry a timestamp. A machine whose clock is far off will be refused. Use NTP.
+- **Handle a refused sign-in as an operational event.** If the AI agent is suspended, signing in fails: log it and stop, rather than retrying in a tight loop.
+- **Reuse the identity.** Creating one per request would sign in for every call.
+- **Rotating keys needs a restart or a new identity.** The old key keeps working until the operator revokes it, so roll the new key out first and revoke afterwards.
+
+## Testing without the service
+
+The token endpoint is plain HTTP, so you can mock it. With [`respx`](https://lundberg.github.io/respx/):
+
+```python
+import httpx
+import respx
+
+from getai_sdk import AgentIdentity, AgentKey
+
+
+def test_it_signs_in(monkeypatch):
+    monkeypatch.setenv("GETAI_MCP_BASE_URL", "https://mcp.example")
+
+    identity = AgentIdentity("ASID-AGT-TEST", AgentKey.generate())
+
+    with respx.mock:
+        respx.post("https://mcp.example/v1/agent-mcp/oauth/token").mock(
+            return_value=httpx.Response(200, json={"access_token": "t", "expires_in": 600})
+        )
+        mcp = respx.post("https://mcp.example/v1/agent-mcp").mock(return_value=httpx.Response(200))
+
+        with httpx.Client(auth=identity.httpx_auth()) as http:
+            http.post(identity.resource_url, json={})
+
+    assert mcp.calls.last.request.headers["authorization"] == "DPoP t"
+    assert "dpop" in mcp.calls.last.request.headers
+```

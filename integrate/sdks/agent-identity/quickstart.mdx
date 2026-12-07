@@ -1,0 +1,113 @@
+---
+title: "Quickstart"
+description: "Install the Agent Identity SDK, register an AI agent with a key, sign in as the agent, and verify a signed request."
+---
+
+This walks through the three roles end to end: an operator registers an AI agent, the AI agent signs in as itself, and a tool provider verifies one of its requests.
+
+<Steps>
+  <Step title="Install">
+    <CodeGroup>
+    ```bash pip
+    pip install "getai-sdk[mcp]"
+    ```
+
+    ```bash uv
+    uv add "getai-sdk[mcp]"
+    ```
+    </CodeGroup>
+
+    The `mcp` extra is only needed for `mcp_session()` in step 3.
+  </Step>
+
+  <Step title="Register an AI agent and a key (operator)">
+    Set your organization API key, then register the AI agent and give it a key. See [Authentication](/integrate/sdks/agent-identity/authentication) for where the key comes from.
+
+    ```bash
+    export GETAI_API_KEY="your-organization-api-key"
+    ```
+
+    ```python
+    from getai_sdk import AgentKey, GetaiClient, VocRequiredError
+
+    client = GetaiClient()  # reads GETAI_API_KEY
+
+    try:
+        agent = client.agents.register(
+            name="invoice-bot",
+            description="Pays supplier invoices",
+            self_asserted={"vendor": "Acme", "model": "claude-sonnet-5-5"},
+        )
+    except VocRequiredError as err:
+        # Your organization hasn't completed its verification yet.
+        print(err.reason)
+        raise
+
+    # The private key stays on your side. Only the public key is sent.
+    key = AgentKey.generate()  # EdDSA by default, or AgentKey.generate("ES256")
+    key.to_file("invoice-bot.pem")  # mode 0600; refuses to overwrite an existing file
+
+    registered = client.keys.add(agent.asid, key.public_jwk, label="prod-2026-12")
+
+    print(agent.asid, registered.kid, registered.expires_at)
+    ```
+
+    Prefer a terminal? `getai agents register --name invoice-bot --key-out invoice-bot.pem` does the same.
+  </Step>
+
+  <Step title="Sign in as the AI agent">
+    The running AI agent needs only its ASID and its private key. It never holds the API key.
+
+    ```python
+    import os
+
+    from getai_sdk import AgentIdentity, AgentKey
+
+    identity = AgentIdentity(
+        os.environ["GETAI_ASID"],
+        AgentKey.from_env("GETAI_PRIVATE_KEY"),  # the PEM text; or AgentKey.from_file(path)
+    )
+
+    # An initialized mcp.ClientSession (needs the mcp extra)
+    async with identity.mcp_session() as session:
+        tools = await session.list_tools()
+    ```
+  </Step>
+
+  <Step title="Sign a request and verify it">
+    The AI agent adds the attestation header to a request it sends to someone else's tool:
+
+    ```python
+    import httpx
+
+    async with httpx.AsyncClient(auth=identity.attestation_auth()) as http:
+        await http.post("https://tool.example/api", json={"amount": 1000})
+    ```
+
+    The tool provider checks it:
+
+    ```python
+    from getai_sdk import AttestationError, verify_attestation
+
+    try:
+        record = verify_attestation(
+            request.headers["X-UAIIP-Attestation"],
+            method=request.method,
+            url=public_url,  # the URL the caller used
+            body=body,       # the exact bytes of the body
+        )
+    except AttestationError as err:
+        print(err.reason)  # for example "bad_signature", "stale", "not_active"
+    else:
+        print(record.asid, record.name)
+    ```
+
+    Read [Request attestation](/integrate/sdks/agent-identity/request-attestation) before you put this in production: it covers replay protection and the URL rules.
+  </Step>
+</Steps>
+
+## Next steps
+
+- [Operating AI agents](/integrate/sdks/agent-identity/operating-ai-agents): the full life of an AI agent, rotating keys, and what to do when a key leaks.
+- [AI agent authentication](/integrate/sdks/agent-identity/ai-agent-authentication): how the agent signs in and how to call the MCP endpoint.
+- [CLI](/integrate/sdks/agent-identity/cli): every command.

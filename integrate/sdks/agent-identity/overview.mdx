@@ -1,0 +1,80 @@
+---
+title: "Agent Identity SDK overview"
+description: "The deepidv Agent Identity SDK for Python and the getai CLI: register AI agents, manage their keys, let an agent authenticate as itself, and verify the requests it sends."
+---
+
+The deepidv Agent Identity SDK is the Python library and command line tool for [getai.id](https://getai.id), deepidv's identity layer for AI agents. It gives every AI agent an identifier and a key that only the agent holds, so the agent can prove who it is, you can control it, and anyone who receives its requests can verify them.
+
+- **Library** (`import getai_sdk`): register AI agents, manage their keys, let an agent sign in as itself while it runs, sign the requests it sends to other tools, and check any AI agent by its ASID.
+- **CLI** (`getai`): the same management operations from a terminal.
+
+<Info>
+  The package you install is `getai-sdk`, you import `getai_sdk`, and the command is `getai`.
+</Info>
+
+## Who it's for
+
+| You are | You use | Your credential |
+| ------- | ------- | --------------- |
+| An operator managing AI agents from code | `GetaiClient` or `AsyncGetaiClient` | Organization API key |
+| An operator managing AI agents by hand | The `getai` CLI | `getai login` with your deepidv account |
+| An AI agent running in production | `AgentIdentity` | The AI agent's own private key only |
+| A tool provider or merchant checking an AI agent | `lookup()` and `verify_attestation()` | None |
+
+An AI agent in production never holds your organization's API key.
+
+## What it solves
+
+An AI agent has no identity of its own on the internet. Anything it sends could have been sent by anyone. The SDK ties each AI agent to a key that only the agent holds, so:
+
+- the **agent** can prove who it is to getai and to any tool it calls,
+- the **operator** can register, suspend, rotate and revoke it, and
+- the **tool provider** can check who sent a request and that nobody changed it on the way.
+
+## Why use it
+
+- **The private key stays with the AI agent.** Only the public key is ever sent to getai, and the SDK refuses to send anything that carries private key material.
+- **Short-lived access tokens with DPoP.** Each request carries a fresh proof signed with the agent's key, so a stolen token is useless to anyone else.
+- **Rotation without downtime.** An AI agent can hold two active keys at once.
+- **Public verification.** A tool provider checks an AI agent with a public lookup. It needs no account and no credentials.
+- **Signed requests.** An `X-UAIIP-Attestation` header binds a call to its method, URL, time and body, so it can't be replayed against another endpoint or altered in transit.
+- **Sync and async, typed models, one error hierarchy.**
+
+The same identity is what getai.id Agent Pay builds on. An AI agent that authenticates with `AgentIdentity` can use getai's MCP tools, including the ones that check an agent-initiated purchase against a mandate that a verified person signed.
+
+## Install
+
+<CodeGroup>
+```bash pip
+pip install getai-sdk
+```
+
+```bash uv
+uv add getai-sdk
+```
+</CodeGroup>
+
+Add the `mcp` extra if your AI agent opens MCP sessions with `AgentIdentity.mcp_session()`:
+
+```bash
+pip install "getai-sdk[mcp]"
+```
+
+The SDK needs Python 3.10 or newer. The `mcp` extra works with MCP Python SDK 1.24 and later, including 2.x (which itself needs Python 3.11 or newer).
+
+## What's in the SDK
+
+| Name | What it does | Reference |
+| ---- | ------------ | --------- |
+| `GetaiClient`, `AsyncGetaiClient` | Register, list, suspend, resume and revoke AI agents. Add, list and revoke their keys. | [Clients](/integrate/sdks/agent-identity/reference/clients) |
+| `AgentKey` | Generate, load and save an AI agent's private key. | [AgentKey and AgentIdentity](/integrate/sdks/agent-identity/reference/agent-key-and-identity) |
+| `AgentIdentity` | Runs inside the AI agent: access tokens, DPoP proofs, MCP sessions and request signing. | [AgentKey and AgentIdentity](/integrate/sdks/agent-identity/reference/agent-key-and-identity) |
+| `lookup`, `async_lookup` | The public record of any ASID. | [Lookup and verification](/integrate/sdks/agent-identity/reference/lookup-and-verification) |
+| `verify_attestation`, `async_verify_attestation` | Check a signed request and learn which AI agent sent it. | [Lookup and verification](/integrate/sdks/agent-identity/reference/lookup-and-verification) |
+| `getai` | The command line tool. | [CLI](/integrate/sdks/agent-identity/cli) |
+
+## Next steps
+
+- New to the terms? Read [Concepts](/integrate/sdks/agent-identity/concepts).
+- Ready to try it? Follow the [Quickstart](/integrate/sdks/agent-identity/quickstart).
+- Setting up credentials? See [Authentication](/integrate/sdks/agent-identity/authentication).

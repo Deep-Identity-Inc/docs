@@ -1,0 +1,43 @@
+---
+title: "Security"
+description: "How the Agent Identity SDK protects keys, tokens and requests, and what you need to do in return."
+---
+
+## Keys
+
+- **The private key stays with the AI agent.** `AgentKey` never prints its key, and `repr()` shows only the algorithm. Error messages never include key material.
+- **Files are private.** A key file is written with mode 0600. `to_file()` refuses to overwrite an existing key unless you pass `overwrite=True`, because replacing a key that was never backed up locks the AI agent out. With `overwrite=True` the file is replaced atomically, so a crash can't leave you with half a key.
+- **Public keys only leave your machine.** The SDK refuses to send a JWK that carries private members, and the CLI refuses a file that holds a private key.
+- **Don't commit keys.** Add `*.pem` to your `.gitignore`. Pass keys to a running AI agent through a secret store or an environment variable.
+- **getai can't recover a lost key.** Add a new one from the operator side and revoke the lost one.
+
+## Credentials
+
+- **The organization API key belongs to operator code only.** An AI agent in production needs just its ASID and private key.
+- **The API key is never printed.** It's hidden from `repr()` and from every error message.
+- **The CLI session is private.** It's stored readable by you only, and the CLI refuses to use a credentials file that other users can read.
+
+## Tokens
+
+- **Short-lived, bound to the key.** With DPoP on (the default) each request carries a proof signed with the AI agent's key, so a stolen token is of no use without it.
+- **The token only goes to the MCP endpoint.** A request to any other host is refused, and `attestation_auth()` never carries the token.
+- **Redirects are never followed** by the SDK's own clients, so the API key can't be sent to another host.
+
+## Verifying requests
+
+If you receive requests from AI agents, see [Request attestation](/integrate/sdks/agent-identity/request-attestation). The points that matter most:
+
+- **Pass `seen=`.** An attestation is valid for 60 seconds, and without a replay check the same header verifies again inside that time. Use an atomic store shared by all your servers.
+- **Pass the URL the caller used,** not one your proxy rewrote, and pass the **raw** body bytes.
+- **The query string isn't signed.** Don't carry authority in a query string on endpoints that rely on attestation. Put those values in the body.
+- **Attestation says who sent the request, not what it may do.** Decide that yourself.
+- **Bound the work.** Each verification makes one lookup request. Limit the header size and rate-limit unauthenticated callers.
+
+## Transport
+
+- Calls use TLS. The SDK accepts plain `http` only for `localhost`.
+- Failed calls are retried only when that's safe: a `POST` is retried only with an idempotency key.
+
+## Reporting a problem
+
+If you find a security problem in the SDK, report it privately through the SDK's GitHub repository security page rather than in a public issue.

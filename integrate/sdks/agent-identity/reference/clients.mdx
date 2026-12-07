@@ -1,0 +1,101 @@
+---
+title: "Clients"
+description: "Reference for GetaiClient and AsyncGetaiClient: the agents and keys methods, their parameters, return values and errors."
+---
+
+`GetaiClient` (sync) and `AsyncGetaiClient` (async) manage your organization's AI agents and their keys. They authenticate with the organization API key.
+
+```python
+from getai_sdk import AsyncGetaiClient, GetaiClient
+
+client = GetaiClient()                    # reads GETAI_API_KEY
+async_client = AsyncGetaiClient()
+```
+
+Both are context managers: use `with` and `async with` so they close their connections. Options are in [Configuration](/integrate/sdks/agent-identity/configuration#client-options).
+
+`AsyncGetaiClient` has the same methods as `GetaiClient`, awaited. Where a sync call returns an iterable, the async one returns an async iterable (`async for`).
+
+## `client.agents`
+
+### `register`
+
+```python
+agent = client.agents.register(
+    name="invoice-bot",
+    description="Pays supplier invoices",
+    self_asserted={"vendor": "Acme", "model": "claude-sonnet-5-5"},
+)
+```
+
+| Parameter | Type | Rules |
+| --------- | ---- | ----- |
+| `name` | `str` | Required. 1 to 80 characters after trimming. |
+| `description` | `str \| None` | Up to 500 characters. |
+| `self_asserted` | `dict[str, str] \| None` | Only `vendor`, `model`, `version`, `homepage` and `contact`, each up to 200 characters. Anyone can read it through the public lookup, and it isn't verified. |
+
+Returns an [`Agent`](/integrate/sdks/agent-identity/reference/models#agent). Safe to retry: the SDK sends an idempotency key. Raises `VocRequiredError` if your organization's verification isn't complete, and `NotEntitledError` if it lacks the Agent Pay entitlement.
+
+### `get`
+
+`client.agents.get(asid)` returns the `Agent`, or raises `NotFoundError`.
+
+### `list`
+
+```python
+for agent in client.agents.list(status="active", limit=20):
+    print(agent.asid, agent.name)
+```
+
+| Parameter | Type | Meaning |
+| --------- | ---- | ------- |
+| `status` | `"active" \| "suspended" \| "revoked" \| None` | Only AI agents with this status. |
+| `limit` | `int \| None` | The **page size**, 1 to 50. Iteration still covers every page. |
+
+Returns an `AgentList`. Nothing is requested until you iterate. Iterating yields `Agent` objects and follows the pages for you. `AgentList.pages()` yields one [`AgentPage`](/integrate/sdks/agent-identity/reference/models#agentpage) at a time, each with `items` and `next_cursor`. If the server returns a cursor it already returned, the SDK raises `TransportError` instead of looping.
+
+### `suspend`, `resume`, `revoke`
+
+```python
+client.agents.suspend(asid, reason="investigating odd traffic")
+client.agents.resume(asid)
+client.agents.revoke(asid, reason="retired")  # permanent
+```
+
+| Method | Effect |
+| ------ | ------ |
+| `suspend(asid, *, reason=None)` | Turns the AI agent off for now. |
+| `resume(asid)` | Turns a suspended AI agent back on. |
+| `revoke(asid, *, reason=None)` | Revokes the AI agent and all its keys. Permanent. |
+
+`reason` is optional and up to 500 characters. Each method returns the updated `Agent`.
+
+## `client.keys`
+
+### `add`
+
+```python
+key = client.keys.add(asid, public_jwk, label="prod-2026-12")
+```
+
+| Parameter | Type | Rules |
+| --------- | ---- | ----- |
+| `asid` | `str` | The AI agent. |
+| `public_jwk` | `dict` | An Ed25519 (`OKP`) or EC P-256 (`EC`) **public** key as a JWK. Anything with private members (`d`, `p`, `q`, and so on) is refused before a request is sent. |
+| `expires_at` | `datetime \| None` | Timezone-aware, in the future, at most 90 days ahead. Defaults to 90 days. |
+| `label` | `str \| None` | 1 to 80 characters. |
+
+Returns a [`Key`](/integrate/sdks/agent-identity/reference/models#key). An AI agent can hold two active keys: adding a third raises `ConflictError`.
+
+### `list` and `revoke`
+
+```python
+keys = client.keys.list(asid)                          # list[Key]
+revoked = client.keys.revoke(asid, kid, reason="lost") # Key
+```
+
+`revoke` is permanent. `reason` is up to 500 characters.
+
+## Errors
+
+Every method can raise the errors in [Errors](/integrate/sdks/agent-identity/reference/errors). Input checks (names, labels, expiry, public keys) happen before any request, so a bad input raises `InvalidInputError` with `field` set and sends nothing.

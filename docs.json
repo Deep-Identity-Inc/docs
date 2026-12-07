@@ -359,6 +359,49 @@
                 ]
               }
             ]
+          },
+          {
+            "group": "Agent Identity SDK",
+            "icon": "fingerprint",
+            "pages": [
+              {
+                "group": "Get started",
+                "pages": [
+                  "integrate/sdks/agent-identity/overview",
+                  "integrate/sdks/agent-identity/concepts",
+                  "integrate/sdks/agent-identity/quickstart",
+                  "integrate/sdks/agent-identity/authentication",
+                  "integrate/sdks/agent-identity/configuration"
+                ]
+              },
+              {
+                "group": "Guides",
+                "pages": [
+                  "integrate/sdks/agent-identity/operating-ai-agents",
+                  "integrate/sdks/agent-identity/ai-agent-authentication",
+                  "integrate/sdks/agent-identity/request-attestation",
+                  "integrate/sdks/agent-identity/cli"
+                ]
+              },
+              {
+                "group": "Production",
+                "pages": [
+                  "integrate/sdks/agent-identity/security",
+                  "integrate/sdks/agent-identity/troubleshooting"
+                ]
+              },
+              {
+                "group": "Reference",
+                "pages": [
+                  "integrate/sdks/agent-identity/reference/clients",
+                  "integrate/sdks/agent-identity/reference/agent-key-and-identity",
+                  "integrate/sdks/agent-identity/reference/lookup-and-verification",
+                  "integrate/sdks/agent-identity/reference/models",
+                  "integrate/sdks/agent-identity/reference/errors",
+                  "integrate/sdks/agent-identity/reference/changelog"
+                ]
+              }
+            ]
           }
         ]
       },
