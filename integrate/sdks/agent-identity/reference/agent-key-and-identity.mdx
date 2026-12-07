@@ -1,0 +1,63 @@
+---
+title: "AgentKey and AgentIdentity"
+description: "Reference for AgentKey, which holds an AI agent's private key, and AgentIdentity, which signs the agent in, calls the MCP endpoint and signs requests."
+---
+
+## `AgentKey`
+
+An Ed25519 (`EdDSA`) or EC P-256 (`ES256`) private key. The private key never leaves the object except through `to_pem()` and `to_file()`. Only `public_jwk` is ever sent to getai.
+
+```python
+from getai_sdk import AgentKey
+
+key = AgentKey.generate()          # "EdDSA" by default, or "ES256"
+key.to_file("invoice-bot.pem")
+same = AgentKey.from_file("invoice-bot.pem")
+```
+
+| Member | What it does |
+| ------ | ------------ |
+| `AgentKey.generate(alg="EdDSA")` | A new key. `alg` is `"EdDSA"` or `"ES256"`. |
+| `AgentKey.from_pem(pem)` | Loads an unencrypted PKCS#8 PEM (`str` or `bytes`). The algorithm is read from the key. |
+| `AgentKey.from_file(path)` | Loads a PEM file. |
+| `AgentKey.from_env(name="GETAI_PRIVATE_KEY")` | Loads the PEM text held in an environment variable. |
+| `key.alg` | `"EdDSA"` or `"ES256"`. |
+| `key.public_jwk` | The public key as a JWK `dict`. This is what you register. |
+| `key.to_pem()` | The private key as unencrypted PKCS#8 PEM text. |
+| `key.to_file(path, *, overwrite=False)` | Writes the PEM with mode 0600. Refuses to overwrite an existing file unless `overwrite=True`, and then replaces it atomically. |
+| `key.sign(data)` | A JWS-ready signature. For `ES256` it's the raw 64-byte `r \|\| s`. |
+
+Loading raises `InvalidInputError` (with `field="key"`) for anything that isn't an unencrypted Ed25519 or P-256 key. The message never includes key material. `repr(key)` shows only the algorithm.
+
+## `AgentIdentity`
+
+What runs inside the AI agent. It signs the agent in, adds DPoP proofs, renews tokens, and signs requests. See [AI agent authentication](/integrate/sdks/agent-identity/ai-agent-authentication) for the full picture.
+
+```python
+from getai_sdk import AgentIdentity
+
+identity = AgentIdentity(asid, key)
+```
+
+| Parameter | Default | Meaning |
+| --------- | ------- | ------- |
+| `asid` | | The AI agent's identifier. Required. |
+| `key` | | Its `AgentKey`. Required. |
+| `dpop` | `True` | Use DPoP-bound tokens. Required if the AI agent was registered with `require_dpop`. |
+| `base_url` | `https://mcp.deepidv.com` | The MCP host (or `GETAI_MCP_BASE_URL`). |
+| `resource_url` | `{base_url}/v1/agent-mcp` | The MCP endpoint, if it differs. |
+| `timeout` | `30` | Seconds for the token request. |
+
+| Member | What it does |
+| ------ | ------------ |
+| `identity.asid` | The ASID. |
+| `identity.resource_url` | The MCP endpoint URL. |
+| `identity.token()` / `await identity.atoken()` | A current access token, fetched or renewed when needed. With DPoP on, each request also needs its own proof, so prefer `httpx_auth()`. |
+| `identity.mcp_session(url=None)` | An async context manager that yields an initialized `mcp.ClientSession` for the AI agent. Needs the `mcp` extra. |
+| `identity.httpx_auth(library="httpx")` | An `httpx.Auth` that adds the token and a DPoP proof to each call to the MCP endpoint. Works with sync and async clients. `"httpx2"` is for MCP Python SDK 2.x clients. |
+| `identity.attestation_auth(library="httpx")` | An `httpx.Auth` that adds `X-UAIIP-Attestation` to every request, to any host. It never carries the access token. |
+| `identity.attest(method, url, body=b"")` | The `X-UAIIP-Attestation` value for one request, for HTTP libraries other than httpx. |
+
+The token and its proofs are only sent to the MCP endpoint. A request to any other host raises `GetaiError` and sends nothing.
+
+Token errors are `AuthenticationError`, `RateLimitError`, `APIError` and `TransportError`: see [AI agent authentication](/integrate/sdks/agent-identity/ai-agent-authentication#when-a-call-is-refused).

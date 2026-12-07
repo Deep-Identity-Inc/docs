@@ -1,0 +1,106 @@
+---
+title: "CLI"
+description: "The getai command line tool: sign in, register and manage AI agents, manage keys, rotate keys without downtime, and look up any ASID."
+---
+
+The `getai` command is installed with the SDK. It does the same management work as the library, from a terminal.
+
+```bash
+pip install getai-sdk
+getai --help
+```
+
+## Sign in
+
+```bash
+getai login
+```
+
+`getai login` opens your browser so you can sign in with your deepidv account. When you finish, it stores a session on your machine.
+
+- The session lasts **30 days**. After that, commands fail with `Session expired. Run getai login.`
+- It's stored in `~/.config/getai/credentials.json` (`%APPDATA%\getai` on Windows), readable by you only. If the file is readable by other users, the CLI refuses to use it and tells you to run `chmod 600` on it or log in again.
+- `getai logout` ends the session on the server and deletes the file. If the server can't be reached, it still deletes the file and warns you.
+- The CLI never uses your organization API key.
+
+<Note>
+  `getai login` receives the sign-in answer on a local port, so run it on a machine that has a browser. On a server with no browser, manage AI agents from code with the organization API key instead.
+</Note>
+
+| Option | Meaning |
+| ------ | ------- |
+| `--base-url URL` | The management API. Default `$GETAI_BASE_URL` or `https://api.deepidv.com/v1`. |
+| `--oauth-url URL` | The sign-in server. Default `$GETAI_MCP_BASE_URL` or `https://mcp.deepidv.com`. |
+
+## Commands
+
+### Organization
+
+| Command | What it does |
+| ------- | ------------ |
+| `getai voc` | Shows whether your organization's verification (VOC) is satisfied. Exits 0 when it is and 1 when it isn't. |
+
+### AI agents
+
+| Command | What it does |
+| ------- | ------------ |
+| `getai agents register --name NAME (--key-out PATH \| --no-key)` | Registers an AI agent. See below. |
+| `getai agents list [--status STATUS] [--limit N]` | Lists your AI agents. `STATUS` is `active`, `suspended` or `revoked`. |
+| `getai agents show ASID` | Shows one AI agent. |
+| `getai agents update ASID [--name NAME] [--require-dpop \| --no-require-dpop]` | Changes the name, or whether the AI agent must use DPoP-bound tokens. |
+| `getai agents suspend ASID [--reason TEXT]` | Turns an AI agent off for now. |
+| `getai agents resume ASID` | Turns a suspended AI agent back on. |
+| `getai agents revoke ASID [--reason TEXT] [--yes]` | Revokes an AI agent and all its keys. Permanent. |
+
+`agents register` options:
+
+| Option | Meaning |
+| ------ | ------- |
+| `--name NAME` | Required. 1 to 80 characters. |
+| `--description TEXT` | Optional. Up to 500 characters. |
+| `--key-out PATH` | Generates the first key and writes the private key to `PATH`. |
+| `--no-key` | Registers without a key. Add one later with `keys add`. |
+| `--alg {EdDSA,ES256}` | Algorithm of the generated key. Default `EdDSA`. Only with `--key-out`. |
+
+You must choose `--key-out` or `--no-key`.
+
+### Keys
+
+| Command | What it does |
+| ------- | ------------ |
+| `getai keys list ASID` | Lists an AI agent's keys. |
+| `getai keys add ASID --generate --out PATH` | Generates a key pair, writes the private key to `PATH` and registers the public key. |
+| `getai keys add ASID --public-key PATH` | Registers an existing public key (a JWK JSON file or a PEM file). A file that holds a private key is refused. |
+| `getai keys rotate ASID --out PATH` | Replaces the only active key with a new one, without downtime. |
+| `getai keys revoke ASID KID [--reason TEXT] [--yes]` | Revokes one key. Permanent. |
+
+`keys add` options: `--alg {EdDSA,ES256}` and `--out PATH` (with `--generate`), `--label TEXT` (up to 80 characters), and `--expires-in-days DAYS` (1 to 90, default 90).
+
+`keys rotate` adds a new key, checks that the new key can get a token, and only then revokes the old one. It refuses to start unless the AI agent is `active` and has exactly one active key. If any step fails, it stops without revoking anything and tells you what to do. Options: `--out PATH` (required), `--alg`, `--label`.
+
+### Look up an ASID
+
+| Command | What it does |
+| ------- | ------------ |
+| `getai lookup ASID` | Shows the public record of any ASID. No login needed. Exits 1 if it doesn't exist. |
+
+## Private key files
+
+- A private key is written **once**, with mode 0600, and is stored nowhere else. Keep it safe.
+- A command refuses to overwrite an existing file.
+- If the registry refuses a new key, the file is removed again. If the network fails while the key is being registered, the outcome is unknown, so the file is **kept** and the message tells you to run `getai keys list ASID`: if the key isn't listed, delete the file.
+
+## Scripting and CI
+
+- The `agents` and `keys` commands accept `--json` for machine-readable output (dates are ISO 8601 strings).
+- Errors go to stderr, and every command exits `1` on failure.
+- Destructive commands (`agents revoke`, and `keys revoke` for the only active key) ask for confirmation. Without a terminal there's nobody to ask, so the command fails and tells you to pass `--yes`.
+
+```bash
+getai agents list --status active --json | jq -r '.[].asid'
+getai agents revoke ASID-AGT-3F9A1C0B7E42 --reason "retired" --yes
+```
+
+## Other environments
+
+Set `GETAI_BASE_URL` and `GETAI_MCP_BASE_URL` (or pass `--base-url` and `--oauth-url` to `getai login`) to use a development or staging environment. See [Configuration](/integrate/sdks/agent-identity/configuration).
