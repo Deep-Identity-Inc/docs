@@ -32,7 +32,7 @@ agent = client.agents.register(
 | --------- | ---- | ----- |
 | `name` | `str` | Required. 1 to 80 characters after trimming. |
 | `description` | `str \| None` | Up to 500 characters. |
-| `self_asserted` | `dict[str, str] \| None` | Only `vendor`, `model`, `version`, `homepage` and `contact`, each up to 200 characters. Anyone can read it through the public lookup, and it isn't verified. |
+| `self_asserted` | `dict[str, str] \| None` | Only `vendor`, `model`, `version`, `homepage` and `contact`, each up to 200 characters. It isn't verified. The public lookup shows `vendor`, `model`, `version` and `homepage` to anyone, and never shows `contact`. |
 
 Returns an [`Agent`](/integrate/sdks/agent-identity/reference/models#agent). Safe to retry: the SDK sends an idempotency key. Raises `VocRequiredError` if your organization's verification isn't complete, and `NotEntitledError` if it lacks the Agent Pay entitlement.
 

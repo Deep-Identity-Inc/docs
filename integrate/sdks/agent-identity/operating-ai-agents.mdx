@@ -63,7 +63,7 @@ getai agents register --name invoice-bot --key-out invoice-bot.pem
 | `description` | Optional, up to 500 characters. |
 | `self_asserted` | Optional. Only `vendor`, `model`, `version`, `homepage` and `contact`, each up to 200 characters. |
 
-`self_asserted` is a label that you write and anyone can read through the public lookup. It isn't verified, and tool providers are told to treat it that way. Don't put anything secret in it.
+`self_asserted` holds labels that you write. `vendor`, `model`, `version` and `homepage` are readable by anyone through the public lookup, and `contact` is never published there. It isn't verified, and tool providers are told to treat it that way. Don't put anything secret in it.
 
 Registering is safe to retry: the SDK sends an idempotency key, so a network failure and a retry won't create two AI agents. Bad input is refused before any request is sent, with an `InvalidInputError` whose `field` names the problem.
 

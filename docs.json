@@ -397,8 +397,7 @@
                   "integrate/sdks/agent-identity/reference/agent-key-and-identity",
                   "integrate/sdks/agent-identity/reference/lookup-and-verification",
                   "integrate/sdks/agent-identity/reference/models",
-                  "integrate/sdks/agent-identity/reference/errors",
-                  "integrate/sdks/agent-identity/reference/changelog"
+                  "integrate/sdks/agent-identity/reference/errors"
                 ]
               }
             ]

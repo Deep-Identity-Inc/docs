@@ -76,7 +76,7 @@ The public record that `lookup()` and `verify_attestation()` return. It carries 
 | `name` | `str \| None` | Its name (`key` kind). |
 | `keys` | `list[RecordKey] \| None` | Its keys (`key` kind). |
 | `require_dpop` | `bool \| None` | Whether it requires DPoP (`key` kind). |
-| `self_asserted` | `dict[str, str] \| None` | The operator's labels, as a plain dict (`key` kind). Not verified. |
+| `self_asserted` | `dict[str, str] \| None` | The operator's public labels, as a plain dict (`key` kind): `vendor`, `model`, `version` and `homepage`. `contact` is never included. Not verified. |
 | `product` | `str \| None` | The product (`oauth_client` kind). |
 
 ### `RecordKey`
