@@ -1,0 +1,9 @@
+---
+title: Submit an image scan
+description: Start the analysis after the file upload finishes
+openapi: /assets/openapi-authenticity.yaml POST /v1/authenticity/images/{id}/submit
+---
+
+Call this endpoint after the `PUT` upload finishes. This is the charge point: the scan costs $0.60 when you submit it. It is safe to repeat, because submitting an already-submitted scan returns it unchanged and charges nothing.
+
+Common errors are `409` with `invalid_state`, and `422` with `upload_missing` or `upload_size_mismatch`. See [errors](/api-reference/image-authenticity/errors).

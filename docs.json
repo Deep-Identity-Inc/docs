@@ -153,6 +153,31 @@
             ]
           },
           {
+            "group": "Image Authenticity",
+            "pages": [
+              "api-reference/image-authenticity/overview",
+              "api-reference/image-authenticity/quickstart",
+              "api-reference/image-authenticity/build-with-ai",
+              "api-reference/image-authenticity/results",
+              "api-reference/image-authenticity/drawing-regions",
+              "api-reference/image-authenticity/webhooks",
+              "api-reference/image-authenticity/errors",
+              "api-reference/image-authenticity/sandbox",
+              "api-reference/image-authenticity/pricing",
+              {
+                "group": "Endpoints",
+                "pages": [
+                  "api-reference/image-authenticity/endpoints/create-scan",
+                  "api-reference/image-authenticity/endpoints/create-batch",
+                  "api-reference/image-authenticity/endpoints/submit-scan",
+                  "api-reference/image-authenticity/endpoints/get-scan",
+                  "api-reference/image-authenticity/endpoints/list-scans",
+                  "api-reference/image-authenticity/endpoints/delete-scan"
+                ]
+              }
+            ]
+          },
+          {
             "group": "iGaming Checks",
             "pages": [
               "api-reference/igaming/overview",

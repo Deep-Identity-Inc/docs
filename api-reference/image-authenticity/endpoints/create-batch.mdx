@@ -1,0 +1,11 @@
+---
+title: Create a batch of image scans
+description: Create up to 10 upload-form scans in one request
+openapi: /assets/openapi-authenticity.yaml POST /v1/authenticity/images/batch
+---
+
+Send up to 10 items in the upload form. Batch does not accept base64 images, because several inline images can exceed the 10 MB request limit and fail with `413`.
+
+The request validates all-or-nothing. If any item is invalid, no scan is created and the error names the item `index`. Each item counts toward your rate limit.
+
+After the batch returns, `PUT` each file to its `upload.url`, then [submit each scan](/api-reference/image-authenticity/endpoints/submit-scan).
