@@ -18,7 +18,7 @@ deepidv sends these events for scans that you create through the API with a live
 
 The envelope matches session events: `id`, `type`, `created_at` and `data`. See [Event object](/webhooks/event-object). The event `id` is the scan ID followed by `.completed` or `.failed`.
 
-`data` is the [scan object](/api-reference/image-authenticity/results#scan-object) with `previewUrl` set to `null`. Call `GET /v1/authenticity/images/{id}` for a fresh preview link.
+`data` is the [scan object](/api-reference/image-authenticity/results#scan-object) with `preview_url` set to `null`. Call `GET /v1/authenticity/images/{id}` for a fresh preview link.
 
 A completed scan:
 
@@ -31,18 +31,18 @@ A completed scan:
     "id": "aimg_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
     "object": "authenticity.image",
     "status": "COMPLETE",
-    "externalId": "CLM-2026-0001",
+    "external_id": "CLM-2026-0001",
     "metadata": {},
-    "file": { "filename": "claim_photo.jpg", "contentType": "image/jpeg", "sizeBytes": 481230, "sha256": "9f2c…" },
+    "file": { "filename": "claim_photo.jpg", "content_type": "image/jpeg", "size_bytes": 481230, "sha256": "9f2c…" },
     "result": {
-      "schemaVersion": "forensics.v1",
+      "schema_version": "forensics.v1",
       "verdict": "EDITED",
-      "riskScore": 88,
+      "risk_score": 88,
       "confidence": "HIGH",
       "summary": "This image appears to have been altered. The crumpled bumper has no debris or water disturbance beneath it.",
-      "contentType": "VEHICLE_DAMAGE",
-      "captureSource": "RE_ENCODED",
-      "image": { "width": 1216, "height": 1616, "declaredType": "image/jpeg", "detectedType": "image/jpeg" },
+      "content_type": "VEHICLE_DAMAGE",
+      "capture_source": "RE_ENCODED",
+      "image": { "width": 1216, "height": 1616, "declared_type": "image/jpeg", "detected_type": "image/jpeg" },
       "findings": [
         {
           "id": "F1",
@@ -53,16 +53,16 @@ A completed scan:
           "region": { "x": 0.36, "y": 0.27, "w": 0.33, "h": 0.22 }
         }
       ],
-      "documentChecks": [],
-      "file": { "aiMetadataMarkers": [], "notes": ["No camera information (typical of shared or re-saved images)."] }
+      "document_checks": [],
+      "file": { "ai_metadata_markers": [], "notes": ["No camera information (typical of shared or re-saved images)."] }
     },
-    "previewUrl": null,
-    "imageExpired": false,
+    "preview_url": null,
+    "image_expired": false,
     "error": null,
     "livemode": true,
-    "createdAt": "2026-01-15T10:00:00.000Z",
-    "submittedAt": "2026-01-15T10:00:01.000Z",
-    "completedAt": "2026-01-15T10:00:45.000Z"
+    "created_at": "2026-01-15T10:00:00.000Z",
+    "submitted_at": "2026-01-15T10:00:01.000Z",
+    "completed_at": "2026-01-15T10:00:45.000Z"
   }
 }
 ```
@@ -78,20 +78,20 @@ A failed scan. `error.code` can also be `UNSUPPORTED_IMAGE` or `IMAGE_UNREADABLE
     "id": "aimg_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
     "object": "authenticity.image",
     "status": "FAILED",
-    "externalId": "CLM-2026-0001",
+    "external_id": "CLM-2026-0001",
     "metadata": {},
-    "file": { "filename": "claim_photo.jpg", "contentType": "image/jpeg", "sizeBytes": 481230, "sha256": "9f2c…" },
+    "file": { "filename": "claim_photo.jpg", "content_type": "image/jpeg", "size_bytes": 481230, "sha256": "9f2c…" },
     "result": null,
-    "previewUrl": null,
-    "imageExpired": false,
+    "preview_url": null,
+    "image_expired": false,
     "error": {
       "code": "PROCESSING_FAILED",
       "message": "Analysis could not be completed. Please retry."
     },
     "livemode": true,
-    "createdAt": "2026-01-15T10:00:00.000Z",
-    "submittedAt": "2026-01-15T10:00:01.000Z",
-    "completedAt": "2026-01-15T10:01:10.000Z"
+    "created_at": "2026-01-15T10:00:00.000Z",
+    "submitted_at": "2026-01-15T10:00:01.000Z",
+    "completed_at": "2026-01-15T10:01:10.000Z"
   }
 }
 ```

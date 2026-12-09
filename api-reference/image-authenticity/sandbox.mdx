@@ -15,7 +15,7 @@ Unlike most sandbox routes, Image Authenticity accepts `POST` and `DELETE` with 
 
 ## Fixture hints
 
-Choose the result by putting a hint in the `filename` or the `externalId`, for example `claim_edited.jpg`. Without a hint, you get `authentic`.
+Choose the result by putting a hint in the `filename` or the `external_id`, for example `claim_edited.jpg`. Without a hint, you get `authentic`.
 
 | Hint | Result |
 |---|---|
@@ -23,10 +23,10 @@ Choose the result by putting a hint in the `filename` or the `externalId`, for e
 | `edited` | `EDITED`, risk score 82, with an edited region and a metadata finding. |
 | `ai_generated` | `AI_GENERATED`, risk score 93, with two regions. |
 | `inconclusive` | `INCONCLUSIVE`, risk score 45, low confidence. |
-| `document_fail` | `contentType: "DOCUMENT"`, verdict `EDITED`, risk score 76, with a `FAIL` check that has a region. |
+| `document_fail` | `content_type: "DOCUMENT"`, verdict `EDITED`, risk score 76, with a `FAIL` check that has a region. |
 | `failed` | Status `FAILED` with `PROCESSING_FAILED`, and no result. |
 
-The match is a case-insensitive substring. deepidv checks the `filename` first and uses the `externalId` only when the filename has no hint. If one field contains several hints, the first of these wins: `document_fail`, `ai_generated`, `inconclusive`, `failed`, `edited`, `authentic`. Use one hint per field.
+The match is a case-insensitive substring. deepidv checks the `filename` first and uses the `external_id` only when the filename has no hint. If one field contains several hints, the first of these wins: `document_fail`, `ai_generated`, `inconclusive`, `failed`, `edited`, `authentic`. Use one hint per field.
 
 Sandbox results are labeled as samples in their text, and the same hint always returns the same result.
 

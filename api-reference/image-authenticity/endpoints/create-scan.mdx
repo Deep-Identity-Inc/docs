@@ -4,6 +4,6 @@ description: Scan an image for signs of editing or AI generation
 openapi: /assets/openapi-authenticity.yaml POST /v1/authenticity/images
 ---
 
-Send the image in one of two forms. Send `image` as base64, up to 7 MB decoded, and the scan starts at once and is charged. Or send `filename`, `contentType`, and `sizeBytes` to get an `upload` object back with status `AWAITING_UPLOAD`. Upload files up to 20 MB.
+Send the image in one of two forms. Send `image` as base64, up to 7 MB decoded, and the scan starts at once and is charged. Or send `filename`, `content_type`, and `size_bytes` to get an `upload` object back with status `AWAITING_UPLOAD`. Upload files up to 20 MB.
 
 Send an `Idempotency-Key` header so a retry does not create a second scan. See the [quickstart](/api-reference/image-authenticity/quickstart) for both flows end to end.
