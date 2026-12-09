@@ -18,7 +18,7 @@ Fields appear in this order.
 | `metadata` | object | Up to 20 string key-value pairs that you set. `{}` when none. |
 | `file` | object | `filename`, `contentType`, `sizeBytes` and `sha256`. Each is `null` until known. |
 | `result` | object \| null | The [`forensics.v1` result](#verdicts). `null` until `status` is `COMPLETE`. |
-| `previewUrl` | string \| null | A link, valid for 15 minutes, to a browser-viewable JPEG of the image. `null` when `imageExpired` is `true`. Request the scan again for a fresh link. |
+| `previewUrl` | string \| null | A link, valid for 15 minutes, to a browser-viewable JPEG of the image. It can be `null`: before the scan is `COMPLETE`, after the image expires (`imageExpired: true`), and in webhook payloads. Request the scan again for a fresh link. |
 | `imageExpired` | boolean | `true` once the stored image is deleted. The result stays available. |
 | `error` | object \| null | `code` and `message`. Present only when `status` is `FAILED`. |
 | `livemode` | boolean | `false` for sandbox scans. |

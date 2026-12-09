@@ -12,7 +12,7 @@ deepidv sends a webhook when an Image Authenticity scan finishes, so you don't n
 | `authenticity.image.completed` | A scan finished and `result` is available. |
 | `authenticity.image.failed` | A scan failed. The scan is refunded. |
 
-deepidv sends these events for scans that you create through the API with a live key. Subscribe in **Settings → Webhooks** in the Admin Console. An organization can register several endpoints, and each endpoint chooses the events it receives.
+deepidv sends these events for scans that you create through the API with a live key. Subscribe in the Admin Console under **Developer Tools > Webhooks**. An organization can register several endpoints, and each endpoint chooses the events it receives.
 
 ## Event payload
 
@@ -45,7 +45,7 @@ A completed scan:
       "image": { "width": 1216, "height": 1616, "declaredType": "image/jpeg", "detectedType": "image/jpeg" },
       "findings": [
         {
-          "id": "f1",
+          "id": "F1",
           "category": "EDITED_REGION",
           "severity": "HIGH",
           "title": "Added rear bumper damage",
