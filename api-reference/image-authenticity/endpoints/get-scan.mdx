@@ -4,6 +4,8 @@ description: Fetch the status and result of a scan
 openapi: /assets/openapi-authenticity.yaml GET /v1/authenticity/images/{id}
 ---
 
-Poll this endpoint until `status` is `COMPLETE`, or listen for the [webhook](/api-reference/image-authenticity/webhooks). Each call returns a fresh `preview_url` that is valid for 15 minutes.
+Poll this endpoint until `status` is `COMPLETE`, `FAILED`, `EXPIRED` or `DELETED`, or listen for the [webhook](/api-reference/image-authenticity/webhooks). Each call returns a fresh `preview_url` for a `COMPLETE` scan whose image is still stored, valid for 15 minutes. Don't store it.
 
-A scan ID that belongs to another organization returns `404`. To read the fields in `result`, see [results](/api-reference/image-authenticity/results).
+A scan still `PROCESSING` 20 minutes after submit is failed with `PROCESSING_FAILED` and refunded when you read it here, without a webhook. An `AWAITING_UPLOAD` scan older than 1 hour is returned as `EXPIRED`.
+
+A scan ID that is malformed, belongs to another organization or the other mode (live or sandbox), or was created in the Admin Console returns `404`. To read the fields in the response, see [Results](/api-reference/image-authenticity/results).

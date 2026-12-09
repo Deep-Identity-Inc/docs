@@ -4,6 +4,27 @@ description: Scan an image for signs of editing or AI generation
 openapi: /assets/openapi-authenticity.yaml POST /v1/authenticity/images
 ---
 
-Send the image in one of two forms. Send `image` as base64, up to 7 MB decoded, and the scan starts at once and is charged. Or send `filename`, `content_type`, and `size_bytes` to get an `upload` object back with status `AWAITING_UPLOAD`. Upload files up to 20 MB.
+Send the image in one of two forms. The body must match one form exactly: unknown fields, or fields from both forms, return `400 invalid_request`.
 
-Send an `Idempotency-Key` header so a retry does not create a second scan. See the [quickstart](/api-reference/image-authenticity/quickstart) for both flows end to end.
+**Base64 form.** Up to 7 MB decoded. The scan is stored, submitted and charged in this one request, and the response has `status: "PROCESSING"` (`COMPLETE` or `FAILED` with a sandbox key).
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `image` | string | Yes | The file bytes, base64-encoded. A data URL such as `data:image/jpeg;base64,…` is also accepted. deepidv detects the type from the bytes. Over 7,340,032 bytes decoded returns `413`; bytes that aren't a supported image return `415` with `detected_content_type: null`. |
+| `filename` | string | No | The original file name, 1–255 characters, no control characters. Defaults to `image.<type>`, such as `image.png`. |
+| `external_id` | string | No | Your reference, such as a claim number, 1–128 characters. Echoed back and filterable in [list](/api-reference/image-authenticity/endpoints/list-scans). |
+| `metadata` | object | No | Up to 20 string pairs; keys 1–40 characters, values up to 500. Echoed back. Don't put personal data in it. |
+
+**Upload form.** Up to 20 MB. The response has `status: "AWAITING_UPLOAD"` and an `upload` object. `PUT` the file to `upload.url` with every header in `upload.headers`, exactly as given, within 15 minutes, then [submit](/api-reference/image-authenticity/endpoints/submit-scan) within 1 hour. Creating the scan is free.
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `filename` | string | Yes | 1–255 characters, no control characters. |
+| `content_type` | string | Yes | One of `image/jpeg`, `image/png`, `image/webp`, `image/heic`, `image/heif`, `image/avif`, `image/tiff`, `image/bmp`, `image/gif`. Not case-sensitive. Must match the bytes you upload, or submit returns `415`. |
+| `size_bytes` | integer | Yes | The exact file size in bytes, 1 to 20,971,520. The upload must be this length. |
+| `external_id` | string | No | As above. |
+| `metadata` | object | No | As above. |
+
+**Headers.** Send `x-api-key`, `Content-Type: application/json`, and an `Idempotency-Key` (1–128 printable ASCII characters, no spaces; a new UUID per scan) so a retry doesn't create or charge a second scan. A replay returns the same scan with `Idempotent-Replayed: true`; for the upload form it includes a fresh `upload` URL.
+
+See the [quickstart](/api-reference/image-authenticity/quickstart) for both flows end to end, [Results](/api-reference/image-authenticity/results#scan-object) for every response field, and [Troubleshooting](/api-reference/image-authenticity/troubleshooting) for errors.

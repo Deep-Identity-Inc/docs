@@ -4,8 +4,10 @@ description: Create up to 10 upload-form scans in one request
 openapi: /assets/openapi-authenticity.yaml POST /v1/authenticity/images/batch
 ---
 
-Send up to 10 items in the upload form. Batch does not accept base64 images, because several inline images can exceed the 10 MB request limit and fail with `413`.
+Create up to 10 upload-form scans in one request. Send `{"items": [...]}`, where each item has the same fields as the [upload form](/api-reference/image-authenticity/endpoints/create-scan): `filename`, `content_type` and `size_bytes`, plus optional `external_id` and `metadata`. Batch does not accept base64 images, because several inline images can exceed the 10 MB request limit.
 
-The request validates all-or-nothing. If any item is invalid, no scan is created and the error names the item `index`. Each item counts toward your rate limit.
+The request validates all-or-nothing. If any item is invalid, no scan is created, and the `400`, `413` or `415` error has `index`, the zero-based position of the first bad item. Each item counts toward your [rate limit](/api-reference/image-authenticity/errors#rate-limits), so a batch of 10 uses 10 slots.
 
-After the batch returns, `PUT` each file to its `upload.url`, then [submit each scan](/api-reference/image-authenticity/endpoints/submit-scan).
+The response is `201` with `{"object": "list", "data": [...]}`: one scan per item, in the same order, each `AWAITING_UPLOAD` with its own `upload` object. `PUT` each file to its `upload.url` with every header in its `upload.headers`, then [submit each scan](/api-reference/image-authenticity/endpoints/submit-scan). Each scan is charged when it is submitted.
+
+Send an `Idempotency-Key`. Batch keys are separate from create keys, so the same key on both endpoints doesn't collide.

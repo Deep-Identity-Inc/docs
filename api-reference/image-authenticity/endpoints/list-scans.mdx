@@ -7,3 +7,17 @@ openapi: /assets/openapi-authenticity.yaml GET /v1/authenticity/images
 Filter by `status`, `verdict`, `external_id`, `created_from`, and `created_to`. Results are newest first and cover the mode of your API key, live or sandbox.
 
 Pagination uses a cursor. Set `limit` up to 100, then pass `next_cursor` from the response as `cursor` while `has_more` is `true`. A page can hold fewer than `limit` items while `has_more` is `true`.
+
+Only scans created through the API are listed. Scans run in the Admin Console are not.
+
+| Query parameter | Description |
+|---|---|
+| `status` | One of `AWAITING_UPLOAD`, `PROCESSING`, `COMPLETE`, `FAILED`, `EXPIRED`, `DELETED`. |
+| `verdict` | One of `AUTHENTIC`, `INCONCLUSIVE`, `EDITED`, `AI_GENERATED`. Only `COMPLETE` scans have a verdict. |
+| `external_id` | Exact match on the `external_id` you sent, up to 128 characters. Use it to find every scan for a claim, or to recover a scan after an interrupted create. |
+| `created_from` | Only scans created at or after this time. |
+| `created_to` | Only scans created at or before this time. |
+| `limit` | Page size, 1–100. Default 25. |
+| `cursor` | The `next_cursor` from the previous page. Keep every other parameter the same while you page. |
+
+Stop when `has_more` is `false`. A malformed query parameter or `cursor` returns `400 invalid_request`. See [List response](/api-reference/image-authenticity/results#list-response) for the response fields.

@@ -3,10 +3,14 @@ title: Sandbox
 description: Test Image Authenticity with a sandbox key and fixture hints. Sandbox scans are free
 ---
 
-A sandbox key never runs a live analysis and is never charged. Every sandbox scan has `livemode: false` and returns a made-up sample result.
+> A sandbox key never runs a live analysis and is never charged. Every sandbox scan has `livemode: false` and returns a fixed sample result that you choose with a hint.
 
-- Create with a base64 `image`, or submit an uploaded scan, and the scan moves straight to `COMPLETE` (or `FAILED`).
-- Upload URLs work, so you can test the full three-step flow.
+Get a sandbox key in the Admin Console under [**Settings → API Keys**](https://app.deepidv.com/dashboard/api/api-keys): find the **Sandbox API Key** card and click **Generate**. Use the same base URL and `x-api-key` header as a live key.
+
+- Create with a base64 `image`, or submit an uploaded scan, and the scan moves straight to `COMPLETE` (or `FAILED`) in the same response.
+- Upload URLs work, so you can test the full three-step flow. The file must still be a real image of the declared type, because sandbox runs the same upload, size and type checks as live.
+- The sample `result` is the same for a given hint whatever image you send, including its `image` dimensions and types.
+- `file.sha256` is always `null` in sandbox. `GET` returns a `preview_url` that links to the file you uploaded, not a converted JPEG, so a HEIC or TIFF upload may not display in a browser.
 - Sandbox images are deleted after 24 hours.
 - Sandbox and live scans are separate. A sandbox key can't read a live scan, and the reverse.
 - Sandbox keys have their own [rate-limit counters](/api-reference/image-authenticity/errors#rate-limits).
@@ -28,8 +32,8 @@ Choose the result by putting a hint in the `filename` or the `external_id`, for 
 
 The match is a case-insensitive substring. deepidv checks the `filename` first and uses the `external_id` only when the filename has no hint. If one field contains several hints, the first of these wins: `document_fail`, `ai_generated`, `inconclusive`, `failed`, `edited`, `authentic`. Use one hint per field.
 
-Sandbox results are labeled as samples in their text, and the same hint always returns the same result.
+Sandbox results are labeled as samples in their text (`Sample result:`, `Sample finding:`), and the same hint always returns the same result. Finding IDs are `F1`, `F2`… and document check IDs `D1`, `D2`…, as in live results.
 
-<Note>
-Sandbox scans don't test your webhook endpoint. Use a live key to test a delivery end to end.
-</Note>
+## Test webhooks
+
+Sandbox scans never send webhooks. To test your endpoint for free, open **Developer Tools > Webhooks** in the Admin Console, choose your endpoint, click **Send Test Event** and pick `authenticity.image.completed` or `authenticity.image.failed`. The test event is signed like a real delivery. Its scan ID doesn't exist, so `GET` on it returns `404`; your handler should cope with that. See [Webhooks](/api-reference/image-authenticity/webhooks#test-your-endpoint).

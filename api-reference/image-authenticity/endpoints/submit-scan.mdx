@@ -4,6 +4,8 @@ description: Start the analysis after the file upload finishes
 openapi: /assets/openapi-authenticity.yaml POST /v1/authenticity/images/{id}/submit
 ---
 
-Call this endpoint after the `PUT` upload finishes. This is the charge point: the scan costs $0.60 when you submit it. It is safe to repeat, because submitting an already-submitted scan returns it unchanged and charges nothing.
+Call this endpoint after the `PUT` upload finishes. This is the charge point: the scan is charged when you submit it. See [Billing](/api-reference/image-authenticity/billing). It takes no body and no `Idempotency-Key`. It is safe to repeat: submitting an already-submitted scan returns it unchanged and charges nothing.
 
-Common errors are `409` with `invalid_state`, and `422` with `upload_missing` or `upload_size_mismatch`. See [errors](/api-reference/image-authenticity/errors).
+Before charging, deepidv checks the uploaded file: it must exist (`422 upload_missing`), be exactly `size_bytes` long (`422 upload_size_mismatch`, with `expected` and `actual`), and be the declared image type (`415 unsupported_media_type`, with `detected_content_type`). Submit more than 1 hour after create returns `409 invalid_state` and the scan becomes `EXPIRED`.
+
+The response is the scan with `status: "PROCESSING"` (`COMPLETE` or `FAILED` with a sandbox key) and `preview_url: null`. A `402 insufficient_balance` leaves the scan `AWAITING_UPLOAD`: top up and submit again within the hour. A malformed or unknown ID returns `404`. See [Troubleshooting](/api-reference/image-authenticity/troubleshooting).
