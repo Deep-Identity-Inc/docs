@@ -3,14 +3,14 @@ title: Errors and limits
 description: Error codes, rate limits, idempotency, file limits and retention for Image Authenticity
 ---
 
-Image Authenticity errors have the shape `{ "error": "message", "code": "error_code" }`. Branch on `code`, not on `error`: the message text can change. Some errors add fields, such as `index` for a batch item, `reason` for `invalid_state`, and `limit` and `retryAfter` for `429`.
+Image Authenticity errors have the shape `{ "error": "message", "code": "error_code" }`. Branch on `code`, not on `error`: the message text can change. The exception is authentication errors, which can have no `code`: branch on the status for those. Some errors add fields, such as `index` for a batch item, `reason` for `invalid_state`, and `limit` and `retryAfter` for `429`.
 
 ## Error codes
 
 | HTTP status | `code` | Meaning and next step |
 |---|---|---|
 | `400` | `invalid_request` | The request is malformed. Fix it and retry. For a batch, `index` names the first bad item and nothing is created. |
-| `401` | `unauthorized` | The gateway accepted the key but the service didn't recognize it. This is rare. Check the key. |
+| `401` | none | The body is `{"error": "Invalid API key."}` with no `code`. The gateway accepted the key but the service didn't recognize it, for example just after you revoked it. This is rare. Check the key. |
 | `402` | `insufficient_balance` | Your balance is below the [price](/api-reference/image-authenticity/pricing). Nothing is created or charged. Top up and retry. |
 | `403` | `authenticity_not_enabled` | Image Authenticity isn't enabled for your organization. Contact support. |
 | `403` | `LIVE_API_ACCESS_REQUIRED` | Your organization doesn't have live API access. Use a sandbox key or contact support. |
@@ -33,7 +33,7 @@ Image Authenticity errors have the shape `{ "error": "message", "code": "error_c
 
 ### Authentication errors
 
-A response of `{"message": "Forbidden"}` with status `403` comes from the gateway and means the `x-api-key` header is missing or invalid. See [Authentication](/authentication). The other `403` codes in the table come from the service.
+A response of `{"message": "Forbidden"}` with status `403` comes from the gateway and means the `x-api-key` header is missing or invalid. The service can also return a `403` with only an `error` message and no `code` for a missing or invalid key. Treat a `403` without a `code` as an authentication failure. See [Authentication](/authentication). The `403` responses with a `code` in the table come from the service.
 
 ### Retry guidance
 
