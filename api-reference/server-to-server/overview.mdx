@@ -21,6 +21,8 @@ These five endpoints share the authentication, image inputs, and error format de
 
 For government registry checks using an ID number, see [Identity Lookup](/api-reference/identity-lookup/overview). It uses a JSON request and can compare a selfie with the registry portrait when one is available.
 
+To check an image for edits or AI generation, see [Image Authenticity](/api-reference/image-authenticity/overview). It uses an upload-then-submit flow and returns marked regions.
+
 ## Authentication
 
 Every request must include your organization API key in the `x-api-key` header. See [Authentication](/authentication) for full details and rate limit information.

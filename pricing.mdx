@@ -164,7 +164,7 @@ Each service below can be toggled into a workflow. The session price is the tota
 
     <tr>
       <td><code>Deepfake Detection</code></td>
-      <td>AI-native deepfake detection across images, video, audio, and documents, with C2PA content provenance verification</td>
+      <td>Deepfake and manipulation detection for images, video, audio, and documents in the Admin Console. Through the API, images only: see <a href="/api-reference/image-authenticity/overview">Image Authenticity</a>.</td>
       <td style={{ textAlign: "center", fontWeight: 600 }}>\$0.60</td>
     </tr>
 
@@ -395,9 +395,28 @@ Subscription tiers for teams running deepidv's compliance agents. Every tier shi
 
 ---
 
-## Standalone API Pricing *(Coming Soon)*
+## API pricing
 
-Direct server-to-server API calls — no session or workflow required. Pricing for standalone endpoints will be published when this integration path is available.
+Direct server-to-server API calls, with no session or workflow required.
+
+<table>
+  <thead>
+    <tr>
+      <th style={{ width: "35%" }}>Endpoint</th>
+      <th style={{ width: "45%" }}>What it does</th>
+      <th style={{ width: "20%", textAlign: "center" }}>Price</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>Image Authenticity</code></td>
+      <td>Checks an image for edits or AI generation, with marked regions and document checks</td>
+      <td style={{ textAlign: "center", fontWeight: 600 }}>\$0.60 per image</td>
+    </tr>
+  </tbody>
+</table>
+
+Charged when a scan starts and refunded automatically if it fails. See [Image Authenticity pricing](/api-reference/image-authenticity/pricing). Pricing for other server-to-server endpoints will be published when available.
 
 ---
 
@@ -405,7 +424,7 @@ Direct server-to-server API calls — no session or workflow required. Pricing f
 
 - Check your current token balance in the [Admin Console](https://app.deepidv.com)
 - Top up anytime under **Settings → Billing**
-- If your balance hits zero, session creation requests return a `402 Payment Required` error
+- If your balance hits zero, session creation and Image Authenticity scans return a `402 Payment Required` error
 
 ---
 

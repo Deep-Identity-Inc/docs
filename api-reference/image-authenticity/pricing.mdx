@@ -1,6 +1,29 @@
 ---
-title: Pricing
-description: Image Authenticity pricing
+title: Pricing and billing
+description: Image Authenticity costs $0.60 per image. See when you are charged and refunded
 ---
 
-This page is coming soon.
+Image Authenticity costs **\$0.60 per image**. See [Pricing](/pricing) for all deepidv services.
+
+## When you are charged
+
+- deepidv charges when the scan starts: when you submit an uploaded scan, or when you create a scan with `image`.
+- Creating an upload slot is free.
+- Retries with the same `Idempotency-Key`, and repeated submits of the same scan, are never charged twice.
+
+## Refunds
+
+- A scan that fails on our side (status `FAILED`) is refunded automatically.
+- Deleting a scan doesn't refund it.
+
+## Insufficient balance
+
+If your balance is below the price, the request returns `402 insufficient_balance`. Nothing is created or charged. Top up your balance, then retry.
+
+## Sandbox
+
+[Sandbox](/api-reference/image-authenticity/sandbox) scans are free.
+
+## Enterprise contracts
+
+Enterprise contracts can include Image Authenticity. Those scans aren't deducted from your balance, and usage is invoiced under your contract.

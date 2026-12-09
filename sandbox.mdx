@@ -64,7 +64,7 @@ This is intentional — sandbox mode is for reading and validating response shap
 
 ### Other routes
 
-Endpoints outside of sessions, financial, and workflows (e.g., `/health`) pass through normally. The [iGaming checks](/api-reference/igaming/overview) (`/v1/igaming/*`) have no sandbox fixtures, and because sandbox keys can't create sessions they are effectively unavailable in sandbox — use a live key with a test workflow.
+Endpoints outside of sessions, financial, and workflows (e.g., `/health`) pass through normally. The [iGaming checks](/api-reference/igaming/overview) (`/v1/igaming/*`) have no sandbox fixtures, and because sandbox keys can't create sessions they are effectively unavailable in sandbox — use a live key with a test workflow. [Image Authenticity](/api-reference/image-authenticity/sandbox) (`/v1/authenticity/images*`) accepts POST and DELETE with sandbox keys and returns fixture results.
 
 ---
 
@@ -162,10 +162,12 @@ print(data["session_record"]["analysis_data"])  # full analysis object
 | | Sandbox Key | Live Key |
 |---|---|---|
 | **GET requests** | Returns test data | Returns real data |
-| **POST/PATCH/PUT/DELETE** | Returns 403 error | Creates/modifies real resources |
+| **POST/PATCH/PUT/DELETE** | Returns 403 error (see note) | Creates/modifies real resources |
 | **Token consumption** | None | Tokens deducted per operation |
 | **Data persistence** | No data is stored | Sessions and records are persisted |
 | **Authentication** | Same `x-api-key` header | Same `x-api-key` header |
+
+Exception: [Image Authenticity](/api-reference/image-authenticity/sandbox) (`/v1/authenticity/images*`) accepts POST and DELETE with sandbox keys and returns fixture results.
 
 <CardGroup cols={2}>
   <Card title="API Reference" icon="code" href="/api-reference/sessions/retrieve-session">

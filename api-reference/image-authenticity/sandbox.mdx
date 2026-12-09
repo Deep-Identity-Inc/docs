@@ -1,6 +1,35 @@
 ---
 title: Sandbox
-description: Image Authenticity sandbox
+description: Test Image Authenticity with a sandbox key and fixture hints. Sandbox scans are free
 ---
 
-This page is coming soon.
+A sandbox key never runs a live analysis and is never charged. Every sandbox scan has `livemode: false` and returns a made-up sample result.
+
+- Create with a base64 `image`, or submit an uploaded scan, and the scan moves straight to `COMPLETE` (or `FAILED`).
+- Upload URLs work, so you can test the full three-step flow.
+- Sandbox images are deleted after 24 hours.
+- Sandbox and live scans are separate. A sandbox key can't read a live scan, and the reverse.
+- Sandbox keys have their own [rate-limit counters](/api-reference/image-authenticity/errors#rate-limits).
+
+Unlike most sandbox routes, Image Authenticity accepts `POST` and `DELETE` with a sandbox key. See [Sandbox](/sandbox).
+
+## Fixture hints
+
+Choose the result by putting a hint in the `filename` or the `externalId`, for example `claim_edited.jpg`. Without a hint, you get `authentic`.
+
+| Hint | Result |
+|---|---|
+| `authentic` | `AUTHENTIC`, risk score 8. The default when there is no hint. |
+| `edited` | `EDITED`, risk score 82, with an edited region and a metadata finding. |
+| `ai_generated` | `AI_GENERATED`, risk score 93, with two regions. |
+| `inconclusive` | `INCONCLUSIVE`, risk score 45, low confidence. |
+| `document_fail` | `contentType: "DOCUMENT"`, verdict `EDITED`, risk score 76, with a `FAIL` check that has a region. |
+| `failed` | Status `FAILED` with `PROCESSING_FAILED`, and no result. |
+
+The match is a case-insensitive substring. deepidv checks the `filename` first and uses the `externalId` only when the filename has no hint. If one field contains several hints, the first of these wins: `document_fail`, `ai_generated`, `inconclusive`, `failed`, `edited`, `authentic`. Use one hint per field.
+
+Sandbox results are labeled as samples in their text, and the same hint always returns the same result.
+
+<Note>
+Sandbox scans don't test your webhook endpoint. Use a live key to test a delivery end to end.
+</Note>

@@ -57,6 +57,8 @@ deepidv sends the following event types:
 | `session.status.rejected` | A verification session has been marked as rejected |
 | `session.status.expired` | A verification session has expired |
 | `session.status.failed` | A verification session has hit the configured failed-attempt limit and been auto-failed |
+| `authenticity.image.completed` | An Image Authenticity scan finished |
+| `authenticity.image.failed` | An Image Authenticity scan failed (refunded) |
 
 You can subscribe to all events or only the ones relevant to your integration. See the [Event Object](/webhooks/event-object) reference for the full payload structure.
 

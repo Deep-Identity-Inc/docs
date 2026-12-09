@@ -39,6 +39,8 @@ Every webhook event has a top-level event ID, type, timestamp, and associated da
 | `session.status.rejected` | A verification session has been marked as rejected (via manual review or automatic rules) |
 | `session.status.expired` | A verification session has expired |
 | `session.status.failed` | A verification session has hit the workflow's configured failed-attempt limit and been auto-failed |
+| `authenticity.image.completed` | An Image Authenticity scan finished |
+| `authenticity.image.failed` | An Image Authenticity scan failed (refunded) |
 
 ## Headers
 
@@ -56,6 +58,8 @@ Endpoints with legacy signing enabled also receive the [deprecated legacy header
 ## The `data` object
 
 For session events, `data` follows the session object structure returned by the [Retrieve Session](/api-reference/sessions/retrieve-session) API. The nested `data.id` identifies the session. The top-level `id` identifies the event.
+
+For `authenticity.image.*` events, `data` is the [scan object](/api-reference/image-authenticity/results#scan-object) with `previewUrl` set to `null`.
 
 ### Session fields
 

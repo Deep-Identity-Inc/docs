@@ -1,6 +1,89 @@
 ---
-title: Errors
-description: Image Authenticity errors
+title: Errors and limits
+description: Error codes, rate limits, idempotency, file limits and retention for Image Authenticity
 ---
 
-This page is coming soon.
+Image Authenticity errors have the shape `{ "error": "message", "code": "error_code" }`. Branch on `code`, not on `error`: the message text can change. Some errors add fields, such as `index` for a batch item, `reason` for `invalid_state`, and `limit` and `retryAfter` for `429`.
+
+## Error codes
+
+| HTTP status | `code` | Meaning and next step |
+|---|---|---|
+| `400` | `invalid_request` | The request is malformed. Fix it and retry. For a batch, `index` names the first bad item and nothing is created. |
+| `401` | `unauthorized` | The gateway accepted the key but the service didn't recognize it. This is rare. Check the key. |
+| `402` | `insufficient_balance` | Your balance is below the [price](/api-reference/image-authenticity/pricing). Nothing is created or charged. Top up and retry. |
+| `403` | `authenticity_not_enabled` | Image Authenticity isn't enabled for your organization. Contact support. |
+| `403` | `LIVE_API_ACCESS_REQUIRED` | Your organization doesn't have live API access. Use a sandbox key or contact support. |
+| `404` | `not_found` | No scan with this ID exists for this key. A sandbox key can't see live scans, and a live key can't see sandbox scans. |
+| `409` | `invalid_state` | The scan can't take this action in its current status. `reason` explains why when set. See below. |
+| `413` | `file_too_large` | The file is over 20 MB, an inline image is over 7 MB decoded, or the request body is over 10 MB. Use the upload flow. |
+| `415` | `unsupported_media_type` | The type isn't in the [accepted list](#file-limits), or the uploaded bytes don't match the declared type. |
+| `422` | `upload_missing` | You submitted before uploading the file. Upload it to the URL, then submit. |
+| `422` | `upload_size_mismatch` | The uploaded length differs from `sizeBytes`. Correct `sizeBytes` or upload the right file. |
+| `429` | `rate_limited` | You hit a [rate limit](#rate-limits). Wait for `Retry-After` seconds. |
+| `500` | `internal_error` | Something failed on our side. Retry with backoff, then contact support with the time of the request. |
+| `503` | `temporarily_unavailable` | The service can't take the request right now. Retry with backoff. |
+
+`invalid_state` returns `409` in these cases:
+
+- You submit or delete a scan whose status doesn't allow it, for example deleting a scan that is `PROCESSING`. Retry when it finishes.
+- The upload window closed. Create a new scan.
+- You reuse an `Idempotency-Key` with a different request (`reason: "idempotency_key_reused"`). See [Idempotency](#idempotency).
+- You send a request while another with the same key is still running (`reason: "idempotency_key_in_progress"`). Wait and retry the same request.
+
+### Authentication errors
+
+A response of `{"message": "Forbidden"}` with status `403` comes from the gateway and means the `x-api-key` header is missing or invalid. See [Authentication](/authentication). The other `403` codes in the table come from the service.
+
+### Retry guidance
+
+Retry network errors, `429` (after `Retry-After`), `500` and `503` with exponential backoff and jitter. Use the same `Idempotency-Key` on each retry. Don't retry any other `4xx` response unchanged: fix the request first.
+
+## Rate limits
+
+By default each organization can create 30 scans per minute and 1,000 scans per day. Both limits count scans created, so a batch of 10 counts as 10. A request that would go over either limit creates nothing.
+
+Sandbox keys and live keys have separate counters, so testing never uses your live quota.
+
+A `429` has `code: "rate_limited"`, a `Retry-After` header in seconds, and `retryAfter` and `limit` (`per_minute` or `per_day`) in the body.
+
+```json
+{ "error": "Too many images; retry later", "code": "rate_limited", "retryAfter": 12, "limit": "per_minute" }
+```
+
+Higher limits are available on request. Contact support.
+
+## Idempotency
+
+Send an `Idempotency-Key` header on create and batch requests. Use one UUID for each new scan or batch, and reuse it only to retry the same request with the same body. The key is 1–128 printable ASCII characters without spaces.
+
+- A retry with the same key and body returns the original scans with the same status code, and the response has `Idempotent-Replayed: true`. Scans still waiting for an upload get a new upload URL.
+- The same key with a different body returns `409 invalid_state` with `reason: "idempotency_key_reused"`. Start a new attempt with a new key.
+- The same key while the first request is still running returns `409 invalid_state` with `reason: "idempotency_key_in_progress"`.
+- A key is remembered for 24 hours, separately for live and sandbox keys.
+- A replay doesn't charge again and doesn't count against your rate limits.
+
+Submit doesn't need a key. Submitting a scan that is already submitted returns it unchanged and charges nothing.
+
+## File limits
+
+| Limit | Value |
+|---|---|
+| Accepted types | JPEG, PNG, WEBP, HEIC/HEIF, AVIF, TIFF, BMP, GIF (first frame) |
+| Upload | 20 MB (`413 file_too_large`) |
+| Inline base64 image | 7 MB decoded (`413 file_too_large`) |
+| Batch | 10 images, upload form only |
+
+- deepidv detects the file type from the bytes at submit. An unsupported or mismatched file returns `415 unsupported_media_type`.
+- `sizeBytes` must match the uploaded length, or submit returns `422 upload_size_mismatch`.
+- Submitting before you upload returns `422 upload_missing`.
+- Submitting a scan in the wrong status returns `409 invalid_state`.
+- A batch with several inline images can exceed the gateway's 10 MB request limit, so the batch endpoint takes upload-form items only.
+
+## Retention
+
+- deepidv keeps images for 365 days by default. 30, 90 or 730 days are available on request.
+- Results stay after the image expires. The scan then has `imageExpired: true` and `previewUrl: null`.
+- A scan you create but never upload or submit expires after 1 hour.
+- `DELETE` removes the image and result. Only a billing tombstone remains, with `status: "DELETED"`.
+- Sandbox images are deleted after 24 hours.
