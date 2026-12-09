@@ -1,30 +1,17 @@
 ---
 title: Results
-description: The scan object, its statuses and errors, and the forensics.v1 result
+description: Every field in an Image Authenticity scan, its statuses and errors, the forensics.v1 result, and what to do with it
 ---
 
-Every Image Authenticity endpoint returns the same scan object. When a scan is `COMPLETE`, its `result` field holds a `forensics.v1` result.
+import RegionCoordinates from "/snippets/image-authenticity/region-coordinates.mdx";
+
+> Every Image Authenticity endpoint returns the same scan object. When a scan is `COMPLETE`, its `result` field holds a `forensics.v1` result. This page describes every field, when it is `null`, and how to use it.
+
+In these docs a **scan** is one image sent for analysis. Its `object` field is `authenticity.image`, and error messages call it an "image".
 
 ## Scan object
 
-Fields appear in this order.
-
-| Field | Type | Meaning |
-|---|---|---|
-| `id` | string | Scan ID: `aimg_` followed by 32 hex characters. |
-| `object` | string | Always `authenticity.image`. |
-| `status` | enum | See [Status lifecycle](#status-lifecycle). |
-| `external_id` | string \| null | Your reference, up to 128 characters. |
-| `metadata` | object | Up to 20 string key-value pairs that you set. `{}` when none. |
-| `file` | object | `filename`, `content_type`, `size_bytes` and `sha256`. Each is `null` until known. |
-| `result` | object \| null | The [`forensics.v1` result](#verdicts). `null` until `status` is `COMPLETE`. |
-| `preview_url` | string \| null | A link, valid for 15 minutes, to a browser-viewable JPEG of the image. It can be `null`: before the scan is `COMPLETE`, after the image expires (`image_expired: true`), and in webhook payloads. Request the scan again for a fresh link. |
-| `image_expired` | boolean | `true` once the stored image is deleted. The result stays available. |
-| `error` | object \| null | `code` and `message`. Present only when `status` is `FAILED`. |
-| `livemode` | boolean | `false` for sandbox scans. |
-| `created_at` | string | ISO 8601 timestamp. |
-| `submitted_at` | string \| null | When the scan was submitted for analysis. |
-| `completed_at` | string \| null | When analysis finished. |
+This is a sandbox scan read with `GET`, so `preview_url` is set and `sha256` is `null`:
 
 ```json
 {
@@ -32,8 +19,8 @@ Fields appear in this order.
   "object": "authenticity.image",
   "status": "COMPLETE",
   "external_id": "CLM-2026-0001",
-  "metadata": {},
-  "file": { "filename": "claim_photo_edited.jpg", "content_type": "image/jpeg", "size_bytes": 481230, "sha256": "9f2c…" },
+  "metadata": { "policy": "HO-48213", "adjuster": "team-east" },
+  "file": { "filename": "claim_photo_edited.jpg", "content_type": "image/jpeg", "size_bytes": 481230, "sha256": null },
   "result": {
     "schema_version": "forensics.v1",
     "verdict": "EDITED",
@@ -45,7 +32,7 @@ Fields appear in this order.
     "image": { "width": 3000, "height": 2000, "declared_type": "image/jpeg", "detected_type": "image/jpeg" },
     "findings": [
       {
-        "id": "f1",
+        "id": "F1",
         "category": "EDITED_REGION",
         "severity": "HIGH",
         "title": "Inconsistent texture on the bumper",
@@ -53,7 +40,7 @@ Fields appear in this order.
         "region": { "x": 0.52, "y": 0.58, "w": 0.21, "h": 0.14 }
       },
       {
-        "id": "f2",
+        "id": "F2",
         "category": "METADATA",
         "severity": "LOW",
         "title": "Editing software tag",
@@ -64,7 +51,7 @@ Fields appear in this order.
     "document_checks": [],
     "file": { "ai_metadata_markers": [], "notes": ["Sample note: the original capture details were removed."] }
   },
-  "preview_url": "https://…",
+  "preview_url": "https://previews.example.com/authenticity/example-preview?signature=example",
   "image_expired": false,
   "error": null,
   "livemode": false,
@@ -74,55 +61,265 @@ Fields appear in this order.
 }
 ```
 
+Fields always appear, in this order. A field that has no value is `null` (or `{}` for `metadata`), never missing. The `upload` field is the only exception: it appears only on create and batch responses.
+
+<ResponseField name="id" type="string">
+  The scan ID: `aimg_` followed by 32 lowercase hex characters, for example `aimg_0123456789abcdef0123456789abcdef`. Store it with your record. Use it to [get](/api-reference/image-authenticity/endpoints/get-scan), [submit](/api-reference/image-authenticity/endpoints/submit-scan) or [delete](/api-reference/image-authenticity/endpoints/delete-scan) the scan. An ID in any other format, or one from another organization or the other mode (live or sandbox), returns `404 not_found`.
+</ResponseField>
+
+<ResponseField name="object" type="string">
+  Always `authenticity.image`. List responses wrap scans in an envelope whose `object` is `list`.
+</ResponseField>
+
+<ResponseField name="status" type="enum">
+  Where the scan is in its life: `AWAITING_UPLOAD`, `PROCESSING`, `COMPLETE`, `FAILED`, `EXPIRED` or `DELETED`. See [Status lifecycle](#status-lifecycle). Stop polling at `COMPLETE`, `FAILED`, `EXPIRED` or `DELETED`.
+</ResponseField>
+
+<ResponseField name="external_id" type="string | null">
+  Your own reference, 1–128 characters, as you sent it at create. `null` if you didn't send one. Use your claim or case number: you can [list scans](/api-reference/image-authenticity/endpoints/list-scans) by `external_id`, and it is how you find a scan after an interrupted request (see [Idempotency](/api-reference/image-authenticity/errors#idempotency)). In the sandbox it can carry a [fixture hint](/api-reference/image-authenticity/sandbox#fixture-hints). Example: `"CLM-2026-0001"`.
+</ResponseField>
+
+<ResponseField name="metadata" type="object">
+  Up to 20 string key-value pairs that you set at create. Keys are 1–40 characters and values up to 500. `{}` when you sent none. It is echoed on every read and in webhooks, but you can't filter by it. Use it for routing context such as a policy number or team. Don't put personal data in it. Example: `{ "policy": "HO-48213" }`.
+</ResponseField>
+
+<ResponseField name="file" type="object">
+  What deepidv knows about the uploaded file. Each field is `null` until known.
+
+  <Expandable title="properties">
+    <ResponseField name="filename" type="string | null">
+      The `filename` you sent, 1–255 characters. For a base64 create without a `filename`, deepidv names the file `image.<type>`, for example `image.png`. The sandbox reads fixture hints from it.
+    </ResponseField>
+    <ResponseField name="content_type" type="string | null">
+      The image MIME type, lowercased: the `content_type` you declared for an upload, or the type detected from the bytes for a base64 create. Example: `"image/jpeg"`.
+    </ResponseField>
+    <ResponseField name="size_bytes" type="integer | null">
+      The file size in bytes: the `size_bytes` you declared for an upload (checked against the uploaded file at submit), or the decoded size of a base64 image. Example: `481230`.
+    </ResponseField>
+    <ResponseField name="sha256" type="string | null">
+      Hex SHA-256 of the file bytes. It is set when analysis finishes on a live scan. It is `null` in create and submit responses, while the scan is processing, always in the sandbox, after the scan is deleted, and can be `null` on a failed scan. Use it to spot the same file sent in several scans; each scan is charged.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="result" type="object | null">
+  The analysis, as a [`forensics.v1` result](#the-forensics-v1-result). Set only when `status` is `COMPLETE`; `null` otherwise. Store it with your record: it stays available after the image itself expires.
+</ResponseField>
+
+<ResponseField name="preview_url" type="string | null">
+  An HTTPS link to the scanned image that works for 15 minutes. On live scans it points to a browser-viewable JPEG of the image, already rotated upright, so draw [regions](/api-reference/image-authenticity/drawing-regions) on it. In the sandbox it points to the file you uploaded, so a HEIC or TIFF sandbox upload may not display in a browser.
+
+  It is `null`:
+  - in create, batch and submit responses, and in idempotent replays
+  - in webhook payloads
+  - whenever `status` isn't `COMPLETE`, including `FAILED` with `RESULT_UNAVAILABLE`
+  - when `image_expired` is `true`
+  - when no preview could be produced for the image
+
+  Call [`GET /v1/authenticity/images/{id}`](/api-reference/image-authenticity/endpoints/get-scan) whenever you need to show the image; each call returns a fresh link. Never store it. An expired link fails with `403` from storage.
+</ResponseField>
+
+<ResponseField name="image_expired" type="boolean">
+  `true` once the stored image is gone: after your [retention period](/api-reference/image-authenticity/errors#retention) (counted from `submitted_at`, or from `created_at` if never submitted), and always for `EXPIRED` and `DELETED` scans. The `result` stays available. When `true`, `preview_url` is `null`: show the result without the image.
+</ResponseField>
+
+<ResponseField name="error" type="object | null">
+  Why the scan failed. Set only when `status` is `FAILED`; `null` otherwise.
+
+  <Expandable title="properties">
+    <ResponseField name="code" type="string">
+      `PROCESSING_FAILED`, `UNSUPPORTED_IMAGE`, `IMAGE_UNREADABLE` or `RESULT_UNAVAILABLE`. Branch on this. See [Errors on a failed scan](#errors-on-a-failed-scan).
+    </ResponseField>
+    <ResponseField name="message" type="string">
+      Fixed English text for the code, identical on `GET`, list and webhooks. Use it in logs; show your own text to users.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="livemode" type="boolean">
+  `true` for a scan created with a live key, `false` for a sandbox scan. Sandbox scans are free, return sample results and never send webhooks.
+</ResponseField>
+
+<ResponseField name="created_at" type="string">
+  When the scan was created, as an ISO 8601 UTC timestamp with milliseconds. Example: `"2026-01-15T10:00:00.000Z"`. The 1-hour upload window counts from here.
+</ResponseField>
+
+<ResponseField name="submitted_at" type="string | null">
+  When the scan was submitted for analysis, which is also when it was charged. For a base64 create it is set in the same request. `null` while `AWAITING_UPLOAD` and for `EXPIRED` scans. The 20-minute processing limit counts from here.
+</ResponseField>
+
+<ResponseField name="completed_at" type="string | null">
+  When the scan became `COMPLETE` or `FAILED`. `null` otherwise. `completed_at` minus `submitted_at` is how long the analysis took. In the sandbox it equals `submitted_at`.
+</ResponseField>
+
+<ResponseField name="upload" type="object">
+  Only on [create](/api-reference/image-authenticity/endpoints/create-scan) and [batch](/api-reference/image-authenticity/endpoints/create-batch) responses for the upload form, and their idempotent replays while the scan is still `AWAITING_UPLOAD`. Never on `GET`, list or webhooks.
+
+  <Expandable title="properties">
+    <ResponseField name="url" type="string">
+      The pre-signed URL to `PUT` the file bytes to. It carries its own authorization: don't send `x-api-key`. Never log it.
+    </ResponseField>
+    <ResponseField name="method" type="string">
+      Always `PUT`.
+    </ResponseField>
+    <ResponseField name="headers" type="object">
+      Headers to send with the `PUT`, exactly as given. Today they are `Content-Type` and `x-amz-tagging`; more may be added. Copy them all from the response, don't hard-code them. A missing or changed header fails with `403` from storage. Example: `{ "Content-Type": "image/jpeg", "x-amz-tagging": "retention=365d" }`.
+    </ResponseField>
+    <ResponseField name="expires_at" type="string">
+      When `url` stops working, 15 minutes after it was issued (ISO 8601 UTC). To get a fresh URL, repeat the create with the same `Idempotency-Key` and body.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
 ## Status lifecycle
 
-A scan moves `AWAITING_UPLOAD` → `PROCESSING` → `COMPLETE` or `FAILED`.
+```mermaid
+stateDiagram-v2
+    [*] --> AWAITING_UPLOAD: create, upload form
+    [*] --> PROCESSING: create with image, charged
+    AWAITING_UPLOAD --> PROCESSING: submit, charged
+    AWAITING_UPLOAD --> EXPIRED: 1 hour, never charged
+    PROCESSING --> COMPLETE: completed webhook
+    PROCESSING --> FAILED: failed webhook, refunded
+    PROCESSING --> FAILED: 20 minutes, refunded, no webhook
+    AWAITING_UPLOAD --> DELETED: DELETE
+    COMPLETE --> DELETED: DELETE
+    FAILED --> DELETED: DELETE
+    EXPIRED --> DELETED: DELETE
+```
 
-| Status | Meaning |
-|---|---|
-| `AWAITING_UPLOAD` | The scan exists but the image isn't submitted yet. |
-| `PROCESSING` | The image is being analyzed. |
-| `COMPLETE` | Analysis finished. `result` is set. |
-| `FAILED` | Analysis failed. `error` is set. |
-| `EXPIRED` | The image was never uploaded or submitted within 1 hour of creation. |
-| `DELETED` | A tombstone. The scan was deleted. |
+| Status | Meaning | What to do |
+|---|---|---|
+| `AWAITING_UPLOAD` | The scan exists but isn't submitted yet. Not charged. | `PUT` the file to `upload.url`, then submit within 1 hour of `created_at`. |
+| `PROCESSING` | The image is being analyzed. Charged. | Wait for the webhook, or poll. `DELETE` returns `409` in this status. |
+| `COMPLETE` | Analysis finished. `result` is set. | Store `result`; route the claim. |
+| `FAILED` | Analysis failed. `error` is set. Refunded, except `RESULT_UNAVAILABLE`. | Branch on `error.code`. To retry, create a new scan. |
+| `EXPIRED` | The image was never uploaded or submitted within 1 hour of creation. Never charged. | Create a new scan with a new `Idempotency-Key`. |
+| `DELETED` | You deleted the scan. | Nothing. It stays readable as a record. |
 
-Use [webhooks](/api-reference/image-authenticity/webhooks) or poll the scan to learn when it finishes.
+- With a sandbox key, a scan goes from create or submit straight to `COMPLETE` or `FAILED` in the same response.
+- deepidv sends `authenticity.image.completed` or `authenticity.image.failed` [webhooks](/api-reference/image-authenticity/webhooks) only for live scans, and not for a scan failed after 20 minutes in `PROCESSING`. That scan is failed with `PROCESSING_FAILED`, and refunded, the next time you read it with `GET` or list.
 
 ## Errors on a failed scan
 
-A `FAILED` scan has `error.code` and `error.message`. The message is fixed text for each code. A failed scan is refunded. To retry, create a new scan.
+A `FAILED` scan has `error.code` and `error.message`. The message is fixed text for each code, and it is identical on `GET`, list and the webhook. Branch on `code`; show your own text to users.
 
-| `error.code` | Meaning | Next step |
-|---|---|---|
-| `PROCESSING_FAILED` | The image could not be analyzed. | Create a new scan with the same image. If it fails again, contact support with the scan ID. |
-| `UNSUPPORTED_IMAGE` | The format or content is not supported. | Convert the image to JPEG or PNG, then create a new scan. |
-| `IMAGE_UNREADABLE` | The file could not be read. | Check that the file isn't truncated or corrupt, re-export it, then create a new scan. |
+| `error.code` | `error.message` | Refunded | Next step |
+|---|---|---|---|
+| `PROCESSING_FAILED` | Analysis could not be completed. Please retry. | Yes | Create a new scan with the same image. If it fails again, contact support with both scan IDs. |
+| `UNSUPPORTED_IMAGE` | The file is not a supported image format. | Yes | Convert the image to JPEG or PNG, then create a new scan. |
+| `IMAGE_UNREADABLE` | The image could not be read. It may be damaged or incomplete. | Yes | Check that the file isn't truncated or corrupt, re-export it, then create a new scan. |
+| `RESULT_UNAVAILABLE` | The analysis finished but its result could not be returned. Contact support with the scan id; do not resubmit. | No | Don't resubmit. Contact support with the scan ID. See [Troubleshooting](/api-reference/image-authenticity/troubleshooting#result_unavailable). |
+
+`RESULT_UNAVAILABLE` is shown only when you read a scan. The analysis finished, but its result can't be returned through the API yet, so the scan reads as `FAILED`. It can read as `COMPLETE` with a result later. Its webhook, if one was sent, was `authenticity.image.completed`.
 
 ## The forensics.v1 result
 
-`result.schema_version` is `forensics.v1`. The contract is additive only: fields and enum values can be added within `forensics.v1`, but none are renamed or removed. Ignore fields you don't recognize.
+`result.schema_version` is `forensics.v1`. The contract is additive only: fields and enum values can be added within `forensics.v1`, but none are renamed or removed. Ignore fields you don't recognize, and handle an enum value you don't recognize as `INCONCLUSIVE`, routed to manual review.
 
-Handle unknown enum values as `INCONCLUSIVE`, routed to manual review.
+<ResponseField name="schema_version" type="string">
+  Always `forensics.v1` for this contract. Check it before you parse, and store it with the result.
+</ResponseField>
 
-| Field | Type | Meaning |
-|---|---|---|
-| `schema_version` | `"forensics.v1"` | Contract version. |
-| `verdict` | enum | The overall conclusion. See [Verdicts](#verdicts). |
-| `risk_score` | integer 0–100 | Likelihood that the image was manipulated. Higher is riskier. Always falls inside its verdict's band. |
-| `confidence` | `HIGH` \| `MEDIUM` \| `LOW` | How strongly independent pieces of evidence agree. |
-| `summary` | string | One to three plain-English sentences that explain the verdict. |
-| `content_type` | enum | What the image shows. See [Content types](#content-types). |
-| `capture_source` | enum | Where the file appears to come from. See [Capture sources](#capture-sources). This is context, not evidence of manipulation. |
-| `image` | object | `width` and `height` in pixels as analyzed, `declared_type` (the MIME type you declared), and `detected_type` (the MIME type detected from the file bytes, or `null`). |
-| `findings` | Finding[] | Evidence, ordered most severe first. |
-| `document_checks` | DocumentCheck[] | Arithmetic and consistency checks. Empty unless `content_type` is `DOCUMENT`. |
-| `file.ai_metadata_markers` | string[] | Conclusive AI-generation markers found in the file's metadata, such as a content credential that declares AI generation. |
-| `file.notes` | string[] | Informational notes about the file, such as a missing camera record or an extension that doesn't match the content. These are never evidence of manipulation on their own. |
+<ResponseField name="verdict" type="enum">
+  The overall conclusion: `AUTHENTIC`, `INCONCLUSIVE`, `EDITED` or `AI_GENERATED`. See [Verdicts](#verdicts) and [Reading a result](#reading-a-result).
+</ResponseField>
+
+<ResponseField name="risk_score" type="integer">
+  0–100. How likely it is that the image was manipulated; higher is riskier. It always falls inside its verdict's band: 0–30 `AUTHENTIC`, 31–64 `INCONCLUSIVE`, 65–100 `EDITED` or `AI_GENERATED`. Use it to sort a review queue or set your own stricter threshold inside a band.
+</ResponseField>
+
+<ResponseField name="confidence" type="enum">
+  `HIGH`, `MEDIUM` or `LOW`: how strongly the independent pieces of evidence agree. Low confidence on a risky verdict is a reason for manual review rather than investigation.
+</ResponseField>
+
+<ResponseField name="summary" type="string">
+  One to three plain-English sentences that explain the verdict, written for a claims handler. Show it as text, never as HTML. Sandbox summaries start with `Sample result:`.
+</ResponseField>
+
+<ResponseField name="content_type" type="enum">
+  What the image shows, such as `VEHICLE_DAMAGE` or `DOCUMENT`. See [Content types](#content-types). Only `DOCUMENT` produces `document_checks`.
+</ResponseField>
+
+<ResponseField name="capture_source" type="enum">
+  Where the file appears to come from, such as `CAMERA_ORIGINAL` or `RE_ENCODED`. See [Capture sources](#capture-sources). This is context, never evidence of manipulation on its own.
+</ResponseField>
+
+<ResponseField name="image" type="object">
+  The image as analyzed.
+
+  <Expandable title="properties">
+    <ResponseField name="width" type="integer">
+      Width in pixels as analyzed, after the photo's orientation is applied.
+    </ResponseField>
+    <ResponseField name="height" type="integer">
+      Height in pixels as analyzed, after the photo's orientation is applied.
+    </ResponseField>
+    <ResponseField name="declared_type" type="string | null">
+      The MIME type the file was declared as. `null` if unknown.
+    </ResponseField>
+    <ResponseField name="detected_type" type="string | null">
+      The MIME type detected from the file bytes, or `null` if it couldn't be detected. A value that differs from `declared_type` usually means the file was renamed or converted.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<ResponseField name="findings" type="Finding[]">
+  The evidence, most severe first. Can be empty. See [Finding](#finding).
+</ResponseField>
+
+<ResponseField name="document_checks" type="DocumentCheck[]">
+  Arithmetic and consistency checks on the figures in a document, failed checks first. Always an empty array unless `content_type` is `DOCUMENT`. See [DocumentCheck](#documentcheck).
+</ResponseField>
+
+<ResponseField name="file" type="object">
+  What the file's own metadata says.
+
+  <Expandable title="properties">
+    <ResponseField name="ai_metadata_markers" type="string[]">
+      Plain-English descriptions of conclusive AI-generation markers found in the file's metadata, such as a content credential or metadata field that declares AI generation. Examples: `"The file's metadata declares it as AI-generated media."` or `"The file's metadata names an AI generator as its creator (ExampleTool)."` Any marker makes the verdict `AI_GENERATED`. Display the strings; don't parse them. Usually empty.
+    </ResponseField>
+    <ResponseField name="notes" type="string[]">
+      Informational notes about the file, such as a missing camera record or an extension that doesn't match the content. Show them as context. They are never evidence of manipulation on their own. Can be empty.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
 
 <Warning>
   The verdict routes a claim. It isn't the sole basis for denying one. A missing content credential or camera record is not evidence of tampering.
 </Warning>
+
+## Reading a result
+
+Start from the verdict, then refine with `confidence`, the top finding and any failed document check. These are suggested routes; set your own thresholds with your claims team.
+
+| What you see | Suggested route |
+|---|---|
+| `AUTHENTIC` | Straight-through processing. |
+| `INCONCLUSIVE` | Manual review. |
+| `INCONCLUSIVE` with `capture_source` `RE_ENCODED` or `SCREENSHOT`, or a small image | Ask the claimant for the original file from their camera roll, then scan that. Sharing and screenshots remove most forensic traces. |
+| `EDITED` with `confidence: HIGH` and a `HIGH` finding | Investigate the marked regions before you pay. |
+| `EDITED` with `confidence` `MEDIUM` or `LOW` | Manual review rather than investigation. |
+| `AI_GENERATED` | Investigate. No real capture underlies the image. If `file.ai_metadata_markers` isn't empty, the file itself declares AI generation. |
+| A document check with `status: FAIL` | Compare `expected` with `found`, then ask for the document from its issuer. |
+| `FAILED` | Follow [Errors on a failed scan](#errors-on-a-failed-scan). Don't route the claim on a failed scan. |
+| A verdict or other enum value you don't recognize | Treat as `INCONCLUSIVE`. |
+
+Some values look alarming but aren't:
+
+- **`AUTHENTIC_SIGNAL` findings** explain why parts of the image look genuine. They lower risk. Show them as supporting evidence and don't draw them as boxes.
+- **`INFO` severity** findings are context. They never add to `risk_score`.
+- **`NOT_CHECKABLE` document checks** mean a figure was missing or unreadable. They are never treated as failures.
+- **`file.notes`** and a `capture_source` other than `CAMERA_ORIGINAL` describe how the file was handled. Most claim photos pass through a messaging app or a screenshot, and that alone is not evidence.
+
+### What to show an adjuster
+
+- The verdict, `risk_score` and `summary`.
+- The image with numbered region boxes, and the findings list with the same numbers. See [Drawing regions](/api-reference/image-authenticity/drawing-regions).
+- Failed document checks, with `description`, `expected` and `found`.
+- `file.notes`, labeled as context.
+
+Use neutral wording such as "signs of editing" rather than "fraud". The result supports a decision; it doesn't make one.
 
 ## Verdicts
 
@@ -159,26 +356,59 @@ Handle unknown enum values as `INCONCLUSIVE`, routed to manual review.
 
 ## Finding
 
-| Field | Type | Meaning |
-|---|---|---|
-| `id` | string | Identifies the finding. Stable within one result. |
-| `category` | enum | `EDITED_REGION`, `GENERATION_ARTIFACT`, `TEXT_INCONSISTENCY`, `DOCUMENT_INCONSISTENCY`, `PHYSICS_VIOLATION`, `METADATA` or `AUTHENTIC_SIGNAL`. `AUTHENTIC_SIGNAL` explains why parts of the image look genuine. |
-| `severity` | enum | `HIGH`, `MEDIUM`, `LOW` or `INFO`. `INFO` findings never contribute to risk. |
-| `title` | string | Short label for the observation. |
-| `detail` | string | One or two plain-English sentences. |
-| `region` | [Region](#region) \| null | Where in the image the finding is. `null` when it applies to the whole image or isn't spatial. |
+<ResponseField name="id" type="string">
+  Identifies the finding within this result, for example `F1`. Treat it as an opaque string. It is unique only within one result: use it to link a region box to a list item, never as a key across scans.
+</ResponseField>
+
+<ResponseField name="category" type="enum">
+  `EDITED_REGION` (an area was altered), `GENERATION_ARTIFACT` (patterns typical of generated images), `TEXT_INCONSISTENCY` (text that is inconsistent with the rest of the image), `DOCUMENT_INCONSISTENCY` (figures in a document that don't agree; see the matching document check), `PHYSICS_VIOLATION` (lighting, shadows or damage that can't be physically right), `METADATA` (something in the file's metadata) or `AUTHENTIC_SIGNAL` (why part of the image looks genuine).
+</ResponseField>
+
+<ResponseField name="severity" type="enum">
+  `HIGH`, `MEDIUM`, `LOW` or `INFO`. Use it to color boxes and order the list. `INFO` findings never add to risk.
+</ResponseField>
+
+<ResponseField name="title" type="string">
+  A short label for the observation, suitable for a list item. Example: `"Inconsistent texture on the bumper"`.
+</ResponseField>
+
+<ResponseField name="detail" type="string">
+  One or two plain-English sentences that explain the observation.
+</ResponseField>
+
+<ResponseField name="region" type="Region | null">
+  Where in the image the finding is. `null` when it applies to the whole image or isn't spatial, such as most `METADATA` findings. See [Region](#region).
+</ResponseField>
 
 ## DocumentCheck
 
-| Field | Type | Meaning |
-|---|---|---|
-| `id` | string | Identifies the check. Failed checks come first. |
-| `check` | enum | `SUM` (lines add up to a total), `PERCENT_OF` (a line is a stated percentage of another, such as tax), `EQUALS` (the same amount printed in two places), `PRODUCT` (units × rate) or `DUPLICATE_LABEL` (the same label printed with different values). |
-| `status` | enum | `PASS`, `FAIL` or `NOT_CHECKABLE` (a figure was missing or unreadable). `NOT_CHECKABLE` is never treated as a failure. |
-| `description` | string | The expected relationship, in plain English. |
-| `expected` | string \| null | The value the document's other figures imply, to two decimals. |
-| `found` | string \| null | The value actually printed, to two decimals. |
-| `region` | [Region](#region) \| null | Where the checked figure is printed. |
+<ResponseField name="id" type="string">
+  Identifies the check within this result, for example `D1`. Opaque, and unique only within one result.
+</ResponseField>
+
+<ResponseField name="check" type="enum">
+  `SUM` (lines add up to a total), `PERCENT_OF` (a line is a stated percentage of another, such as tax), `EQUALS` (the same amount printed in two places), `PRODUCT` (units × rate) or `DUPLICATE_LABEL` (the same label printed with different values).
+</ResponseField>
+
+<ResponseField name="status" type="enum">
+  `PASS`, `FAIL` or `NOT_CHECKABLE` (a figure was missing or unreadable). `NOT_CHECKABLE` is never treated as a failure.
+</ResponseField>
+
+<ResponseField name="description" type="string">
+  The expected relationship, in plain English. Example: `"Line items add up to the stated total"`.
+</ResponseField>
+
+<ResponseField name="expected" type="string | null">
+  The value the document's other figures imply, as printed text to two decimals, for example `"1,250.00"`. `null` when it couldn't be worked out.
+</ResponseField>
+
+<ResponseField name="found" type="string | null">
+  The value actually printed on the document, in the same format, for example `"1,520.00"`. `null` when it couldn't be read. Show `expected` and `found` side by side for a failed check.
+</ResponseField>
+
+<ResponseField name="region" type="Region | null">
+  Where the checked figure is printed, or `null`. Draw failed checks that have a region.
+</ResponseField>
 
 ## Region
 
@@ -186,6 +416,28 @@ Handle unknown enum values as `INCONCLUSIVE`, routed to manual review.
 { "x": 0.52, "y": 0.58, "w": 0.21, "h": 0.14 }
 ```
 
-All values are fractions in [0, 1] of the analyzed image's width and height. The origin is the top-left corner, after applying the photo's orientation. To draw a region on an image displayed at `W × H` pixels, use `left = x·W`, `top = y·H`, `width = w·W` and `height = h·H`.
+<RegionCoordinates />
 
-To draw regions on your own image viewer, see [Drawing regions](/api-reference/image-authenticity/drawing-regions).
+To draw regions in your own image viewer, see [Drawing regions](/api-reference/image-authenticity/drawing-regions).
+
+## List response
+
+[`GET /v1/authenticity/images`](/api-reference/image-authenticity/endpoints/list-scans) wraps scans in a list:
+
+<ResponseField name="object" type="string">
+  Always `list`.
+</ResponseField>
+
+<ResponseField name="data" type="Scan[]">
+  Scans, newest first, each the [scan object](#scan-object) above with a fresh `preview_url` when available. A page can hold fewer than `limit` scans, even zero, while `has_more` is `true`.
+</ResponseField>
+
+<ResponseField name="has_more" type="boolean">
+  `true` when there may be more scans. Keep paging while it is `true`.
+</ResponseField>
+
+<ResponseField name="next_cursor" type="string | null">
+  Pass it as `cursor` to get the next page, with the same filters. `null` on the last page. Treat it as opaque.
+</ResponseField>
+
+[Batch](/api-reference/image-authenticity/endpoints/create-batch) responses use the same envelope with `object` and `data` only.
