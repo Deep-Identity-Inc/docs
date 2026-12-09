@@ -31,12 +31,12 @@ Use the verdict to route a claim, not as the only reason to deny one.
 
 ## Insurance claims
 
-For first notice of loss (FNOL), scan each damage photo as it arrives and route on the verdict. For repair estimates and invoices, the result has `contentType: DOCUMENT` and a `documentChecks` array that tells you which figures don't add up. Set `externalId` to the claim number so you can find every scan for a claim. You can send up to 10 images per claim in one batch. Batch accepts upload-form items only; create each item with `filename`, `contentType` and `sizeBytes`.
+For first notice of loss (FNOL), scan each damage photo as it arrives and route on the verdict. For repair estimates and invoices, the result has `content_type: DOCUMENT` and a `document_checks` array that tells you which figures don't add up. Set `external_id` to the claim number so you can find every scan for a claim. You can send up to 10 images per claim in one batch. Batch accepts upload-form items only; create each item with `filename`, `content_type` and `size_bytes`.
 
 ## Limits of the analysis
 
 - The API accepts images only. It doesn't accept video, audio or PDF.
-- Screenshots, re-saves and chat apps strip camera data. `captureSource: RE_ENCODED` is context, not evidence.
+- Screenshots, re-saves and chat apps strip camera data. `capture_source: RE_ENCODED` is context, not evidence.
 - A missing content credential (C2PA) or camera record is not evidence of tampering.
 - `EDITED` doesn't separate AI-assisted editing from manual editing.
 - Results are probabilistic. Pair them with your claims process.

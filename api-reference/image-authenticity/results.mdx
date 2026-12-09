@@ -14,35 +14,35 @@ Fields appear in this order.
 | `id` | string | Scan ID: `aimg_` followed by 32 hex characters. |
 | `object` | string | Always `authenticity.image`. |
 | `status` | enum | See [Status lifecycle](#status-lifecycle). |
-| `externalId` | string \| null | Your reference, up to 128 characters. |
+| `external_id` | string \| null | Your reference, up to 128 characters. |
 | `metadata` | object | Up to 20 string key-value pairs that you set. `{}` when none. |
-| `file` | object | `filename`, `contentType`, `sizeBytes` and `sha256`. Each is `null` until known. |
+| `file` | object | `filename`, `content_type`, `size_bytes` and `sha256`. Each is `null` until known. |
 | `result` | object \| null | The [`forensics.v1` result](#verdicts). `null` until `status` is `COMPLETE`. |
-| `previewUrl` | string \| null | A link, valid for 15 minutes, to a browser-viewable JPEG of the image. It can be `null`: before the scan is `COMPLETE`, after the image expires (`imageExpired: true`), and in webhook payloads. Request the scan again for a fresh link. |
-| `imageExpired` | boolean | `true` once the stored image is deleted. The result stays available. |
+| `preview_url` | string \| null | A link, valid for 15 minutes, to a browser-viewable JPEG of the image. It can be `null`: before the scan is `COMPLETE`, after the image expires (`image_expired: true`), and in webhook payloads. Request the scan again for a fresh link. |
+| `image_expired` | boolean | `true` once the stored image is deleted. The result stays available. |
 | `error` | object \| null | `code` and `message`. Present only when `status` is `FAILED`. |
 | `livemode` | boolean | `false` for sandbox scans. |
-| `createdAt` | string | ISO 8601 timestamp. |
-| `submittedAt` | string \| null | When the scan was submitted for analysis. |
-| `completedAt` | string \| null | When analysis finished. |
+| `created_at` | string | ISO 8601 timestamp. |
+| `submitted_at` | string \| null | When the scan was submitted for analysis. |
+| `completed_at` | string \| null | When analysis finished. |
 
 ```json
 {
   "id": "aimg_0123456789abcdef0123456789abcdef",
   "object": "authenticity.image",
   "status": "COMPLETE",
-  "externalId": "CLM-2026-0001",
+  "external_id": "CLM-2026-0001",
   "metadata": {},
-  "file": { "filename": "claim_photo_edited.jpg", "contentType": "image/jpeg", "sizeBytes": 481230, "sha256": "9f2c…" },
+  "file": { "filename": "claim_photo_edited.jpg", "content_type": "image/jpeg", "size_bytes": 481230, "sha256": "9f2c…" },
   "result": {
-    "schemaVersion": "forensics.v1",
+    "schema_version": "forensics.v1",
     "verdict": "EDITED",
-    "riskScore": 82,
+    "risk_score": 82,
     "confidence": "HIGH",
     "summary": "Sample result: a region of the rear bumper shows signs of local editing.",
-    "contentType": "VEHICLE_DAMAGE",
-    "captureSource": "EDITED_EXPORT",
-    "image": { "width": 3000, "height": 2000, "declaredType": "image/jpeg", "detectedType": "image/jpeg" },
+    "content_type": "VEHICLE_DAMAGE",
+    "capture_source": "EDITED_EXPORT",
+    "image": { "width": 3000, "height": 2000, "declared_type": "image/jpeg", "detected_type": "image/jpeg" },
     "findings": [
       {
         "id": "f1",
@@ -61,16 +61,16 @@ Fields appear in this order.
         "region": null
       }
     ],
-    "documentChecks": [],
-    "file": { "aiMetadataMarkers": [], "notes": ["Sample note: the original capture details were removed."] }
+    "document_checks": [],
+    "file": { "ai_metadata_markers": [], "notes": ["Sample note: the original capture details were removed."] }
   },
-  "previewUrl": "https://…",
-  "imageExpired": false,
+  "preview_url": "https://…",
+  "image_expired": false,
   "error": null,
   "livemode": false,
-  "createdAt": "2026-01-15T10:00:00.000Z",
-  "submittedAt": "2026-01-15T10:00:01.000Z",
-  "completedAt": "2026-01-15T10:00:01.000Z"
+  "created_at": "2026-01-15T10:00:00.000Z",
+  "submitted_at": "2026-01-15T10:00:01.000Z",
+  "completed_at": "2026-01-15T10:00:01.000Z"
 }
 ```
 
@@ -101,23 +101,23 @@ A `FAILED` scan has `error.code` and `error.message`. The message is fixed text 
 
 ## The forensics.v1 result
 
-`result.schemaVersion` is `forensics.v1`. The contract is additive only: fields and enum values can be added within `forensics.v1`, but none are renamed or removed. Ignore fields you don't recognize.
+`result.schema_version` is `forensics.v1`. The contract is additive only: fields and enum values can be added within `forensics.v1`, but none are renamed or removed. Ignore fields you don't recognize.
 
 Handle unknown enum values as `INCONCLUSIVE`, routed to manual review.
 
 | Field | Type | Meaning |
 |---|---|---|
-| `schemaVersion` | `"forensics.v1"` | Contract version. |
+| `schema_version` | `"forensics.v1"` | Contract version. |
 | `verdict` | enum | The overall conclusion. See [Verdicts](#verdicts). |
-| `riskScore` | integer 0–100 | Likelihood that the image was manipulated. Higher is riskier. Always falls inside its verdict's band. |
+| `risk_score` | integer 0–100 | Likelihood that the image was manipulated. Higher is riskier. Always falls inside its verdict's band. |
 | `confidence` | `HIGH` \| `MEDIUM` \| `LOW` | How strongly independent pieces of evidence agree. |
 | `summary` | string | One to three plain-English sentences that explain the verdict. |
-| `contentType` | enum | What the image shows. See [Content types](#content-types). |
-| `captureSource` | enum | Where the file appears to come from. See [Capture sources](#capture-sources). This is context, not evidence of manipulation. |
-| `image` | object | `width` and `height` in pixels as analyzed, `declaredType` (the MIME type you declared), and `detectedType` (the MIME type detected from the file bytes, or `null`). |
+| `content_type` | enum | What the image shows. See [Content types](#content-types). |
+| `capture_source` | enum | Where the file appears to come from. See [Capture sources](#capture-sources). This is context, not evidence of manipulation. |
+| `image` | object | `width` and `height` in pixels as analyzed, `declared_type` (the MIME type you declared), and `detected_type` (the MIME type detected from the file bytes, or `null`). |
 | `findings` | Finding[] | Evidence, ordered most severe first. |
-| `documentChecks` | DocumentCheck[] | Arithmetic and consistency checks. Empty unless `contentType` is `DOCUMENT`. |
-| `file.aiMetadataMarkers` | string[] | Conclusive AI-generation markers found in the file's metadata, such as a content credential that declares AI generation. |
+| `document_checks` | DocumentCheck[] | Arithmetic and consistency checks. Empty unless `content_type` is `DOCUMENT`. |
+| `file.ai_metadata_markers` | string[] | Conclusive AI-generation markers found in the file's metadata, such as a content credential that declares AI generation. |
 | `file.notes` | string[] | Informational notes about the file, such as a missing camera record or an extension that doesn't match the content. These are never evidence of manipulation on their own. |
 
 <Warning>
@@ -126,7 +126,7 @@ Handle unknown enum values as `INCONCLUSIVE`, routed to manual review.
 
 ## Verdicts
 
-| Verdict | Meaning | `riskScore` band |
+| Verdict | Meaning | `risk_score` band |
 |---|---|---|
 | `AUTHENTIC` | No evidence of AI generation or editing. | 0–30 |
 | `INCONCLUSIVE` | The evidence conflicts or is too weak to decide. Route for manual review. | 31–64 |

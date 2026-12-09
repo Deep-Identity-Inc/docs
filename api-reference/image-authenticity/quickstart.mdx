@@ -3,7 +3,7 @@ title: Quickstart
 description: Scan an image and read the result in a few calls
 ---
 
-Start with a [sandbox key](/sandbox) and a filename or `externalId` that contains the `edited` hint (see [fixture hints](/api-reference/image-authenticity/sandbox#fixture-hints)). Sandbox scans never charge and return sample results.
+Start with a [sandbox key](/sandbox) and a filename or `external_id` that contains the `edited` hint (see [fixture hints](/api-reference/image-authenticity/sandbox#fixture-hints)). Sandbox scans never charge and return sample results.
 
 <Tip>
   Using an AI coding agent? [Build with your AI agent](/api-reference/image-authenticity/build-with-ai) has a prompt that produces this integration.
@@ -22,7 +22,7 @@ Use this for files up to 7 MB decoded. One request stores the image and submits 
 <CodeGroup>
 
 ```bash cURL
-base64 < claim_photo_edited.jpg | tr -d '\r\n' | jq -Rs '{image: ., filename: "claim_photo_edited.jpg", externalId: "CLM-2026-0001"}' > body.json
+base64 < claim_photo_edited.jpg | tr -d '\r\n' | jq -Rs '{image: ., filename: "claim_photo_edited.jpg", external_id: "CLM-2026-0001"}' > body.json
 curl -sS -X POST https://api.deepidv.com/v1/authenticity/images \
   -H "x-api-key: $DEEPIDV_API_KEY" -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" --data-binary @body.json
@@ -41,7 +41,7 @@ const res = await fetch("https://api.deepidv.com/v1/authenticity/images", {
     "Content-Type": "application/json",
     "Idempotency-Key": randomUUID(),
   },
-  body: JSON.stringify({ image, filename: "claim_photo_edited.jpg", externalId: "CLM-2026-0001" }),
+  body: JSON.stringify({ image, filename: "claim_photo_edited.jpg", external_id: "CLM-2026-0001" }),
 });
 const scan = await res.json();
 console.log(scan.id, scan.status); // aimg_..., PROCESSING (COMPLETE with a sandbox key)
@@ -61,7 +61,7 @@ res = requests.post(
         "Content-Type": "application/json",
         "Idempotency-Key": str(uuid.uuid4()),
     },
-    data=json.dumps({"image": image, "filename": "claim_photo_edited.jpg", "externalId": "CLM-2026-0001"}),
+    data=json.dumps({"image": image, "filename": "claim_photo_edited.jpg", "external_id": "CLM-2026-0001"}),
 )
 scan = res.json()
 print(scan["id"], scan["status"])  # aimg_..., PROCESSING (COMPLETE with a sandbox key)
@@ -77,13 +77,13 @@ Use this for files up to 20 MB.
 
 <Steps>
   <Step title="Create the scan">
-    Send `filename`, `contentType` and `sizeBytes`. The response includes an `upload` object.
+    Send `filename`, `content_type` and `size_bytes`. The response includes an `upload` object.
 
     <CodeGroup>
 
     ```bash cURL
     jq -n --argjson size "$(wc -c < claim_photo_edited.jpg)" \
-      '{filename: "claim_photo_edited.jpg", contentType: "image/jpeg", sizeBytes: $size, externalId: "CLM-2026-0001"}' > body.json
+      '{filename: "claim_photo_edited.jpg", content_type: "image/jpeg", size_bytes: $size, external_id: "CLM-2026-0001"}' > body.json
     curl -sS -X POST https://api.deepidv.com/v1/authenticity/images \
       -H "x-api-key: $DEEPIDV_API_KEY" -H "Content-Type: application/json" \
       -H "Idempotency-Key: $(uuidgen)" --data-binary @body.json > scan.json
@@ -105,9 +105,9 @@ Use this for files up to 20 MB.
       },
       body: JSON.stringify({
         filename: "claim_photo_edited.jpg",
-        contentType: "image/jpeg",
-        sizeBytes: size,
-        externalId: "CLM-2026-0001",
+        content_type: "image/jpeg",
+        size_bytes: size,
+        external_id: "CLM-2026-0001",
       }),
     });
     const scan = await res.json();
@@ -129,9 +129,9 @@ Use this for files up to 20 MB.
         },
         data=json.dumps({
             "filename": "claim_photo_edited.jpg",
-            "contentType": "image/jpeg",
-            "sizeBytes": os.path.getsize(path),
-            "externalId": "CLM-2026-0001",
+            "content_type": "image/jpeg",
+            "size_bytes": os.path.getsize(path),
+            "external_id": "CLM-2026-0001",
         }),
     )
     scan = res.json()
@@ -147,18 +147,18 @@ Use this for files up to 20 MB.
       "id": "aimg_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
       "object": "authenticity.image",
       "status": "AWAITING_UPLOAD",
-      "externalId": "CLM-2026-0001",
+      "external_id": "CLM-2026-0001",
       "upload": {
         "url": "https://uploads.example.com/authenticity/example-object?signature=example",
         "method": "PUT",
         "headers": { "Content-Type": "image/jpeg" },
-        "expiresAt": "2026-12-01T10:15:00.000Z"
+        "expires_at": "2026-12-01T10:15:00.000Z"
       }
     }
     ```
   </Step>
   <Step title="Upload the file">
-    Send the raw bytes to `upload.url` with a `PUT`, within 15 minutes. Send exactly the headers in `upload.headers`, and no others. The body length must equal `sizeBytes`, or storage rejects the upload. Don't send your `x-api-key` here.
+    Send the raw bytes to `upload.url` with a `PUT`, within 15 minutes. Send exactly the headers in `upload.headers`, and no others. The body length must equal `size_bytes`, or storage rejects the upload. Don't send your `x-api-key` here.
 
     <CodeGroup>
 
@@ -236,7 +236,7 @@ while (true) {
   await new Promise((resolve) => setTimeout(resolve, delay));
   delay = Math.min(delay * 1.5, 15000);
 }
-console.log(scanResult.result?.verdict, scanResult.result?.riskScore);
+console.log(scanResult.result?.verdict, scanResult.result?.risk_score);
 ```
 
 ```python Python
@@ -255,7 +255,7 @@ while True:
     time.sleep(delay)
     delay = min(delay * 1.5, 15)
 result = scan_result.get("result") or {}
-print(result.get("verdict"), result.get("riskScore"))
+print(result.get("verdict"), result.get("risk_score"))
 ```
 
 </CodeGroup>
@@ -269,16 +269,16 @@ A `COMPLETE` response, abbreviated:
   "id": "aimg_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
   "object": "authenticity.image",
   "status": "COMPLETE",
-  "externalId": "CLM-2026-0001",
+  "external_id": "CLM-2026-0001",
   "result": {
-    "schemaVersion": "forensics.v1",
+    "schema_version": "forensics.v1",
     "verdict": "EDITED",
-    "riskScore": 88,
+    "risk_score": 88,
     "confidence": "HIGH",
     "summary": "This image appears to have been altered. The crumpled bumper has no debris or water disturbance beneath it.",
-    "contentType": "VEHICLE_DAMAGE",
-    "captureSource": "RE_ENCODED",
-    "image": { "width": 1216, "height": 1616, "declaredType": "image/jpeg", "detectedType": "image/jpeg" },
+    "content_type": "VEHICLE_DAMAGE",
+    "capture_source": "RE_ENCODED",
+    "image": { "width": 1216, "height": 1616, "declared_type": "image/jpeg", "detected_type": "image/jpeg" },
     "findings": [
       {
         "id": "F1",
@@ -289,14 +289,14 @@ A `COMPLETE` response, abbreviated:
         "region": { "x": 0.36, "y": 0.27, "w": 0.33, "h": 0.22 }
       }
     ],
-    "documentChecks": [],
-    "file": { "aiMetadataMarkers": [], "notes": ["No camera information (typical of shared or re-saved images)."] }
+    "document_checks": [],
+    "file": { "ai_metadata_markers": [], "notes": ["No camera information (typical of shared or re-saved images)."] }
   },
-  "previewUrl": "https://previews.example.com/authenticity/example-preview?signature=example"
+  "preview_url": "https://previews.example.com/authenticity/example-preview?signature=example"
 }
 ```
 
-`previewUrl` is a link to the scanned image that works for 15 minutes. Don't store it. Request the scan again for a fresh link.
+`preview_url` is a link to the scanned image that works for 15 minutes. Don't store it. Request the scan again for a fresh link.
 
 ## Next
 
