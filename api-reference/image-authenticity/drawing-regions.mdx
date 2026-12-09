@@ -1,6 +1,155 @@
 ---
 title: Drawing regions
-description: Image Authenticity drawing regions
+description: Draw numbered boxes on an image from forensics.v1 regions
 ---
 
-This page is coming soon.
+Findings and document checks can carry a `region`: the area of the image they describe. This page shows how to draw those regions as numbered boxes, the same way the DeepIDV dashboard does. If you use an AI coding agent, [Build with your AI agent](/api-reference/image-authenticity/build-with-ai) has a prompt for this.
+
+## Which regions to draw
+
+Draw a numbered box for each finding that has a `region`, in the order returned, except findings in the `AUTHENTIC_SIGNAL` and `DOCUMENT_INCONSISTENCY` categories. Then draw one for each document check with `status: "FAIL"` that has a `region`. Number the boxes 1, 2, 3… in that order, and show the same number next to the finding or check in your list. Color findings by severity: `HIGH` red, `MEDIUM` amber, `LOW` blue, `INFO` grey. Failed document checks are red.
+
+Findings in `DOCUMENT_INCONSISTENCY` are skipped because the failed document check for the same figure gets its own box.
+
+## Coordinates
+
+A `region` is `{ x, y, w, h }`, each a fraction in [0, 1] of the analyzed image. The origin is the top-left corner, after the photo's orientation is applied. For an image displayed at `W × H` pixels, `left = x·W`, `top = y·H`, `width = w·W` and `height = h·H`.
+
+Use percentages instead: `left: x*100%`, `top: y*100%`, `width: w*100%` and `height: h*100%`. You then don't measure the image, and the boxes stay aligned when it resizes.
+
+- Draw on `previewUrl`. It's browser-viewable and already oriented. HEIC and TIFF originals don't display in most browsers.
+- Make the wrapper exactly the size of the rendered image. Never set `object-fit: contain` or `cover` on the image, because letterboxing shifts the boxes.
+- When `imageExpired` is `true`, `previewUrl` is `null`. Show the findings without the image.
+
+## HTML and JavaScript
+
+`renderRegions(container, scan)` builds the viewer from a scan object. It sets text with `textContent` only. Don't put API strings into `innerHTML`.
+
+```css styles.css
+.aimg-viewer { position: relative; display: inline-block; max-width: 100%; }
+.aimg-viewer img { display: block; max-width: 100%; height: auto; }
+.aimg-box { position: absolute; border: 2px solid; border-radius: 4px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.aimg-num { position: absolute; top: -11px; left: -11px; width: 22px; height: 22px; border-radius: 50%; color: #fff; font: 600 11px/22px system-ui; text-align: center; }
+.sev-high { border-color: #c42b2b; } .sev-high .aimg-num { background: #c42b2b; }
+.sev-medium { border-color: #d98a00; } .sev-medium .aimg-num { background: #d98a00; }
+.sev-low { border-color: #1e7fe0; } .sev-low .aimg-num { background: #1e7fe0; }
+.sev-info { border-color: #6b7280; } .sev-info .aimg-num { background: #6b7280; }
+```
+
+```javascript regions.js
+const COLORS = { HIGH: "sev-high", MEDIUM: "sev-medium", LOW: "sev-low", INFO: "sev-info" };
+
+function buildMarkers(result) {
+  const findings = result.findings
+    .filter((f) => f.region && f.category !== "AUTHENTIC_SIGNAL" && f.category !== "DOCUMENT_INCONSISTENCY")
+    .map((f) => ({ id: f.id, title: f.title, region: f.region, cls: COLORS[f.severity] ?? "sev-info" }));
+  const checks = result.documentChecks
+    .filter((c) => c.region && c.status === "FAIL")
+    .map((c) => ({ id: c.id, title: c.description, region: c.region, cls: "sev-high" }));
+  return [...findings, ...checks].map((m, i) => ({ ...m, number: i + 1 }));
+}
+
+function renderRegions(container, scan) {
+  container.textContent = "";
+  const result = scan.result;
+  if (!result) return;
+  const viewer = document.createElement("div");
+  viewer.className = "aimg-viewer";
+  if (scan.previewUrl && !scan.imageExpired) {
+    const img = document.createElement("img");
+    img.src = scan.previewUrl;
+    img.alt = "";
+    viewer.append(img);
+    for (const m of buildMarkers(result)) {
+      const box = document.createElement("div");
+      box.className = `aimg-box ${m.cls}`;
+      box.style.left = `${m.region.x * 100}%`;
+      box.style.top = `${m.region.y * 100}%`;
+      box.style.width = `${m.region.w * 100}%`;
+      box.style.height = `${m.region.h * 100}%`;
+      const num = document.createElement("span");
+      num.className = "aimg-num";
+      num.textContent = String(m.number);
+      box.append(num);
+      viewer.append(box);
+    }
+    container.append(viewer);
+  }
+}
+```
+
+## React
+
+`RegionOverlay` applies the same rule in a `buildMarkers(result)` helper. The hovered or active box gets a thicker border and a 16% fill. Each box is a button that calls `onSelect`. Use `numberById` to show the same numbers in your list of findings and checks.
+
+```tsx RegionOverlay.tsx
+import { useState } from "react";
+
+type Region = { x: number; y: number; w: number; h: number };
+type Finding = { id: string; category: string; severity: "HIGH" | "MEDIUM" | "LOW" | "INFO"; title: string; region: Region | null };
+type DocumentCheck = { id: string; status: "PASS" | "FAIL" | "NOT_CHECKABLE"; description: string; region: Region | null };
+type ForensicsV1 = { findings: Finding[]; documentChecks: DocumentCheck[] };
+type Scan = { previewUrl: string | null; imageExpired: boolean; result: ForensicsV1 | null };
+
+const COLORS = { HIGH: "#c42b2b", MEDIUM: "#d98a00", LOW: "#1e7fe0", INFO: "#6b7280" };
+type Marker = { id: string; number: number; title: string; region: Region; color: string };
+
+export function buildMarkers(result: ForensicsV1) {
+  const found = result.findings
+    .filter((f) => f.region && f.category !== "AUTHENTIC_SIGNAL" && f.category !== "DOCUMENT_INCONSISTENCY")
+    .map((f) => ({ id: f.id, title: f.title, region: f.region as Region, color: COLORS[f.severity] ?? COLORS.INFO }));
+  const failed = result.documentChecks
+    .filter((c) => c.region && c.status === "FAIL")
+    .map((c) => ({ id: c.id, title: c.description, region: c.region as Region, color: COLORS.HIGH }));
+  const markers: Marker[] = [...found, ...failed].map((m, i) => ({ ...m, number: i + 1 }));
+  const numberById: Record<string, number> = Object.fromEntries(markers.map((m) => [m.id, m.number]));
+  return { markers, numberById };
+}
+
+export function RegionOverlay({ scan, activeId, onSelect }: { scan: Scan; activeId?: string; onSelect?: (id: string) => void }) {
+  const [hoverId, setHoverId] = useState<string | undefined>();
+  if (!scan.result || !scan.previewUrl || scan.imageExpired) return null;
+  const { markers } = buildMarkers(scan.result);
+  return (
+    <div style={{ position: "relative", display: "inline-block", maxWidth: "100%" }}>
+      <img src={scan.previewUrl} alt="" style={{ display: "block", maxWidth: "100%", height: "auto" }} />
+      {markers.map((m) => {
+        const on = m.id === activeId || m.id === hoverId;
+        return (
+          <button
+            key={m.id}
+            type="button"
+            aria-label={`Region ${m.number}: ${m.title}`}
+            onClick={() => onSelect?.(m.id)}
+            onMouseEnter={() => setHoverId(m.id)}
+            onMouseLeave={() => setHoverId(undefined)}
+            style={{
+              position: "absolute",
+              left: `${m.region.x * 100}%`,
+              top: `${m.region.y * 100}%`,
+              width: `${m.region.w * 100}%`,
+              height: `${m.region.h * 100}%`,
+              padding: 0,
+              cursor: "pointer",
+              border: `${on ? 4 : 2}px solid ${m.color}`,
+              borderRadius: 4,
+              background: on ? `${m.color}29` : "transparent",
+              boxShadow: "0 0 0 1px rgba(0,0,0,.3)",
+            }}
+          >
+            <span style={{ position: "absolute", top: -11, left: -11, width: 22, height: 22, borderRadius: "50%", background: m.color, color: "#fff", font: "600 11px/22px system-ui", textAlign: "center" }}>
+              {m.number}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+```
+
+Pass the scan object you fetched from your backend.
+
+```tsx
+<RegionOverlay scan={scan} activeId={activeId} onSelect={setActiveId} />
+```
