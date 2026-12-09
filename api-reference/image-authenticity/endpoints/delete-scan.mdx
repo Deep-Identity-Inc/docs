@@ -1,0 +1,9 @@
+---
+title: Delete an image scan
+description: Remove the stored image, preview, and result
+openapi: /assets/openapi-authenticity.yaml DELETE /v1/authenticity/images/{id}
+---
+
+Deleting a scan removes the image, the preview, and the result. The scan keeps a `DELETED` tombstone with its billing fields, so your records still reconcile. Deleting does not refund the scan.
+
+A scan that is still processing returns `409`. Retry when it finishes.

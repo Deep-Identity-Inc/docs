@@ -1,0 +1,191 @@
+---
+title: Results
+description: The scan object, its statuses and errors, and the forensics.v1 result
+---
+
+Every Image Authenticity endpoint returns the same scan object. When a scan is `COMPLETE`, its `result` field holds a `forensics.v1` result.
+
+## Scan object
+
+Fields appear in this order.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | Scan ID: `aimg_` followed by 32 hex characters. |
+| `object` | string | Always `authenticity.image`. |
+| `status` | enum | See [Status lifecycle](#status-lifecycle). |
+| `externalId` | string \| null | Your reference, up to 128 characters. |
+| `metadata` | object | Up to 20 string key-value pairs that you set. `{}` when none. |
+| `file` | object | `filename`, `contentType`, `sizeBytes` and `sha256`. Each is `null` until known. |
+| `result` | object \| null | The [`forensics.v1` result](#verdicts). `null` until `status` is `COMPLETE`. |
+| `previewUrl` | string \| null | A link, valid for 15 minutes, to a browser-viewable JPEG of the image. It can be `null`: before the scan is `COMPLETE`, after the image expires (`imageExpired: true`), and in webhook payloads. Request the scan again for a fresh link. |
+| `imageExpired` | boolean | `true` once the stored image is deleted. The result stays available. |
+| `error` | object \| null | `code` and `message`. Present only when `status` is `FAILED`. |
+| `livemode` | boolean | `false` for sandbox scans. |
+| `createdAt` | string | ISO 8601 timestamp. |
+| `submittedAt` | string \| null | When the scan was submitted for analysis. |
+| `completedAt` | string \| null | When analysis finished. |
+
+```json
+{
+  "id": "aimg_0123456789abcdef0123456789abcdef",
+  "object": "authenticity.image",
+  "status": "COMPLETE",
+  "externalId": "CLM-2026-0001",
+  "metadata": {},
+  "file": { "filename": "claim_photo_edited.jpg", "contentType": "image/jpeg", "sizeBytes": 481230, "sha256": "9f2c…" },
+  "result": {
+    "schemaVersion": "forensics.v1",
+    "verdict": "EDITED",
+    "riskScore": 82,
+    "confidence": "HIGH",
+    "summary": "Sample result: a region of the rear bumper shows signs of local editing.",
+    "contentType": "VEHICLE_DAMAGE",
+    "captureSource": "EDITED_EXPORT",
+    "image": { "width": 3000, "height": 2000, "declaredType": "image/jpeg", "detectedType": "image/jpeg" },
+    "findings": [
+      {
+        "id": "f1",
+        "category": "EDITED_REGION",
+        "severity": "HIGH",
+        "title": "Inconsistent texture on the bumper",
+        "detail": "Sample finding: the marked area has different compression and texture from its surroundings.",
+        "region": { "x": 0.52, "y": 0.58, "w": 0.21, "h": 0.14 }
+      },
+      {
+        "id": "f2",
+        "category": "METADATA",
+        "severity": "LOW",
+        "title": "Editing software tag",
+        "detail": "Sample finding: the file records that it was saved by an image editor.",
+        "region": null
+      }
+    ],
+    "documentChecks": [],
+    "file": { "aiMetadataMarkers": [], "notes": ["Sample note: the original capture details were removed."] }
+  },
+  "previewUrl": "https://…",
+  "imageExpired": false,
+  "error": null,
+  "livemode": false,
+  "createdAt": "2026-01-15T10:00:00.000Z",
+  "submittedAt": "2026-01-15T10:00:01.000Z",
+  "completedAt": "2026-01-15T10:00:01.000Z"
+}
+```
+
+## Status lifecycle
+
+A scan moves `AWAITING_UPLOAD` → `PROCESSING` → `COMPLETE` or `FAILED`.
+
+| Status | Meaning |
+|---|---|
+| `AWAITING_UPLOAD` | The scan exists but the image isn't submitted yet. |
+| `PROCESSING` | The image is being analyzed. |
+| `COMPLETE` | Analysis finished. `result` is set. |
+| `FAILED` | Analysis failed. `error` is set. |
+| `EXPIRED` | The image was never uploaded or submitted within 1 hour of creation. |
+| `DELETED` | A tombstone. The scan was deleted. |
+
+Use [webhooks](/api-reference/image-authenticity/webhooks) or poll the scan to learn when it finishes.
+
+## Errors on a failed scan
+
+A `FAILED` scan has `error.code` and `error.message`. The message is fixed text for each code. A failed scan is refunded. To retry, create a new scan.
+
+| `error.code` | Meaning | Next step |
+|---|---|---|
+| `PROCESSING_FAILED` | The image could not be analyzed. | Create a new scan with the same image. If it fails again, contact support with the scan ID. |
+| `UNSUPPORTED_IMAGE` | The format or content is not supported. | Convert the image to JPEG or PNG, then create a new scan. |
+| `IMAGE_UNREADABLE` | The file could not be read. | Check that the file isn't truncated or corrupt, re-export it, then create a new scan. |
+
+## The forensics.v1 result
+
+`result.schemaVersion` is `forensics.v1`. The contract is additive only: fields and enum values can be added within `forensics.v1`, but none are renamed or removed. Ignore fields you don't recognize.
+
+Handle unknown enum values as `INCONCLUSIVE`, routed to manual review.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `schemaVersion` | `"forensics.v1"` | Contract version. |
+| `verdict` | enum | The overall conclusion. See [Verdicts](#verdicts). |
+| `riskScore` | integer 0–100 | Likelihood that the image was manipulated. Higher is riskier. Always falls inside its verdict's band. |
+| `confidence` | `HIGH` \| `MEDIUM` \| `LOW` | How strongly independent pieces of evidence agree. |
+| `summary` | string | One to three plain-English sentences that explain the verdict. |
+| `contentType` | enum | What the image shows. See [Content types](#content-types). |
+| `captureSource` | enum | Where the file appears to come from. See [Capture sources](#capture-sources). This is context, not evidence of manipulation. |
+| `image` | object | `width` and `height` in pixels as analyzed, `declaredType` (the MIME type you declared), and `detectedType` (the MIME type detected from the file bytes, or `null`). |
+| `findings` | Finding[] | Evidence, ordered most severe first. |
+| `documentChecks` | DocumentCheck[] | Arithmetic and consistency checks. Empty unless `contentType` is `DOCUMENT`. |
+| `file.aiMetadataMarkers` | string[] | Conclusive AI-generation markers found in the file's metadata, such as a content credential that declares AI generation. |
+| `file.notes` | string[] | Informational notes about the file, such as a missing camera record or an extension that doesn't match the content. These are never evidence of manipulation on their own. |
+
+<Warning>
+  The verdict routes a claim. It isn't the sole basis for denying one. A missing content credential or camera record is not evidence of tampering.
+</Warning>
+
+## Verdicts
+
+| Verdict | Meaning | `riskScore` band |
+|---|---|---|
+| `AUTHENTIC` | No evidence of AI generation or editing. | 0–30 |
+| `INCONCLUSIVE` | The evidence conflicts or is too weak to decide. Route for manual review. | 31–64 |
+| `EDITED` | A real photo or document in which some area was altered, such as added damage, changed figures or inserted objects. | 65–100 |
+| `AI_GENERATED` | The image was synthesized. There is no underlying real capture. | 65–100 |
+
+`EDITED` covers any alteration. It doesn't distinguish AI-assisted editing from manual editing.
+
+## Content types
+
+| Value | What the image shows |
+|---|---|
+| `VEHICLE_DAMAGE` | A vehicle, typically with damage. |
+| `PROPERTY_DAMAGE` | A building or fixture, typically with damage. |
+| `PERSONAL_PROPERTY` | Belongings such as electronics, jewelry or furniture. |
+| `DOCUMENT` | A receipt, invoice, estimate or statement. Only this type produces document checks. |
+| `PERSON` | A person. |
+| `SCENE_OTHER` | A scene that fits none of the other types. |
+| `GRAPHIC` | A graphic, illustration or other non-photographic image. |
+
+## Capture sources
+
+| Value | Meaning |
+|---|---|
+| `CAMERA_ORIGINAL` | The file carries original camera information: make, model and capture time. |
+| `SCREENSHOT` | The file is a screenshot. |
+| `EDITED_EXPORT` | The file was last saved by image-editing software. |
+| `RE_ENCODED` | The file has no camera information. It was shared, re-saved or chat-compressed. |
+| `UNKNOWN` | None of the above could be established. |
+
+## Finding
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | Identifies the finding. Stable within one result. |
+| `category` | enum | `EDITED_REGION`, `GENERATION_ARTIFACT`, `TEXT_INCONSISTENCY`, `DOCUMENT_INCONSISTENCY`, `PHYSICS_VIOLATION`, `METADATA` or `AUTHENTIC_SIGNAL`. `AUTHENTIC_SIGNAL` explains why parts of the image look genuine. |
+| `severity` | enum | `HIGH`, `MEDIUM`, `LOW` or `INFO`. `INFO` findings never contribute to risk. |
+| `title` | string | Short label for the observation. |
+| `detail` | string | One or two plain-English sentences. |
+| `region` | [Region](#region) \| null | Where in the image the finding is. `null` when it applies to the whole image or isn't spatial. |
+
+## DocumentCheck
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | Identifies the check. Failed checks come first. |
+| `check` | enum | `SUM` (lines add up to a total), `PERCENT_OF` (a line is a stated percentage of another, such as tax), `EQUALS` (the same amount printed in two places), `PRODUCT` (units × rate) or `DUPLICATE_LABEL` (the same label printed with different values). |
+| `status` | enum | `PASS`, `FAIL` or `NOT_CHECKABLE` (a figure was missing or unreadable). `NOT_CHECKABLE` is never treated as a failure. |
+| `description` | string | The expected relationship, in plain English. |
+| `expected` | string \| null | The value the document's other figures imply, to two decimals. |
+| `found` | string \| null | The value actually printed, to two decimals. |
+| `region` | [Region](#region) \| null | Where the checked figure is printed. |
+
+## Region
+
+```json
+{ "x": 0.52, "y": 0.58, "w": 0.21, "h": 0.14 }
+```
+
+All values are fractions in [0, 1] of the analyzed image's width and height. The origin is the top-left corner, after applying the photo's orientation. To draw a region on an image displayed at `W × H` pixels, use `left = x·W`, `top = y·H`, `width = w·W` and `height = h·H`.
+
+To draw regions on your own image viewer, see [Drawing regions](/api-reference/image-authenticity/drawing-regions).

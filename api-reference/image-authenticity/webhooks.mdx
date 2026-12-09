@@ -1,0 +1,117 @@
+---
+title: Webhooks
+description: Receive Image Authenticity scan results at your endpoint when a scan completes or fails
+---
+
+deepidv sends a webhook when an Image Authenticity scan finishes, so you don't need to poll.
+
+## Events
+
+| Event | Trigger |
+|---|---|
+| `authenticity.image.completed` | A scan finished and `result` is available. |
+| `authenticity.image.failed` | A scan failed. The scan is refunded. |
+
+deepidv sends these events for scans that you create through the API with a live key. Subscribe in the Admin Console under **Developer Tools > Webhooks**. An organization can register several endpoints, and each endpoint chooses the events it receives.
+
+## Event payload
+
+The envelope matches session events: `id`, `type`, `created_at` and `data`. See [Event object](/webhooks/event-object). The event `id` is the scan ID followed by `.completed` or `.failed`.
+
+`data` is the [scan object](/api-reference/image-authenticity/results#scan-object) with `previewUrl` set to `null`. Call `GET /v1/authenticity/images/{id}` for a fresh preview link.
+
+A completed scan:
+
+```json
+{
+  "id": "aimg_0a1b2c3d4e5f60718293a4b5c6d7e8f9.completed",
+  "type": "authenticity.image.completed",
+  "created_at": "2026-01-15T10:00:45.000Z",
+  "data": {
+    "id": "aimg_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "object": "authenticity.image",
+    "status": "COMPLETE",
+    "externalId": "CLM-2026-0001",
+    "metadata": {},
+    "file": { "filename": "claim_photo.jpg", "contentType": "image/jpeg", "sizeBytes": 481230, "sha256": "9f2c…" },
+    "result": {
+      "schemaVersion": "forensics.v1",
+      "verdict": "EDITED",
+      "riskScore": 88,
+      "confidence": "HIGH",
+      "summary": "This image appears to have been altered. The crumpled bumper has no debris or water disturbance beneath it.",
+      "contentType": "VEHICLE_DAMAGE",
+      "captureSource": "RE_ENCODED",
+      "image": { "width": 1216, "height": 1616, "declaredType": "image/jpeg", "detectedType": "image/jpeg" },
+      "findings": [
+        {
+          "id": "F1",
+          "category": "EDITED_REGION",
+          "severity": "HIGH",
+          "title": "Added rear bumper damage",
+          "detail": "The crumpled panel has no debris, paint transfer or water disturbance beneath it, unlike the rest of the wet scene.",
+          "region": { "x": 0.36, "y": 0.27, "w": 0.33, "h": 0.22 }
+        }
+      ],
+      "documentChecks": [],
+      "file": { "aiMetadataMarkers": [], "notes": ["No camera information (typical of shared or re-saved images)."] }
+    },
+    "previewUrl": null,
+    "imageExpired": false,
+    "error": null,
+    "livemode": true,
+    "createdAt": "2026-01-15T10:00:00.000Z",
+    "submittedAt": "2026-01-15T10:00:01.000Z",
+    "completedAt": "2026-01-15T10:00:45.000Z"
+  }
+}
+```
+
+A failed scan. `error.code` can also be `UNSUPPORTED_IMAGE` or `IMAGE_UNREADABLE`; see [Errors on a failed scan](/api-reference/image-authenticity/results#errors-on-a-failed-scan).
+
+```json
+{
+  "id": "aimg_0a1b2c3d4e5f60718293a4b5c6d7e8f9.failed",
+  "type": "authenticity.image.failed",
+  "created_at": "2026-01-15T10:01:10.000Z",
+  "data": {
+    "id": "aimg_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "object": "authenticity.image",
+    "status": "FAILED",
+    "externalId": "CLM-2026-0001",
+    "metadata": {},
+    "file": { "filename": "claim_photo.jpg", "contentType": "image/jpeg", "sizeBytes": 481230, "sha256": "9f2c…" },
+    "result": null,
+    "previewUrl": null,
+    "imageExpired": false,
+    "error": {
+      "code": "PROCESSING_FAILED",
+      "message": "Analysis could not be completed. Please retry."
+    },
+    "livemode": true,
+    "createdAt": "2026-01-15T10:00:00.000Z",
+    "submittedAt": "2026-01-15T10:00:01.000Z",
+    "completedAt": "2026-01-15T10:01:10.000Z"
+  }
+}
+```
+
+## Verify the signature
+
+Verify every delivery before you act on it. [Webhooks](/webhooks/overview#verifying-webhooks) has full Node.js and Python verifiers. The rules are:
+
+- Read the `deepidv-webhook-signature` header, which has the form `t=…,v1=…`.
+- Compute the HMAC-SHA256 of `t.rawBody` with the full signing secret, including the `whsec_` prefix.
+- Compare the digest to `v1` in constant time.
+- Reject a timestamp more than 5 minutes from your server's clock.
+- Verify the raw body before you parse the JSON.
+
+## Retries and deduplication
+
+deepidv retries failed deliveries on the schedule in [Retry behavior](/webhooks/overview#retry-behavior). Deduplicate on the event `id`, which is stable across retries. Return a `2xx` response quickly and process the event asynchronously.
+
+## Poll as a fallback
+
+Webhooks can arrive late or not at all, for example while your endpoint is down. If you haven't heard about a scan, [poll it](/api-reference/image-authenticity/quickstart#get-the-result).
+
+A scan that stays in `PROCESSING` for more than 20 minutes is failed with `PROCESSING_FAILED` and refunded the next time you read it with `GET` or list. deepidv doesn't send a webhook for a scan failed this way. Poll any scan you haven't heard about after about 20 minutes.

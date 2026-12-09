@@ -16,7 +16,7 @@ To start receiving webhook events in your app:
     Set up an HTTPS endpoint on your server to receive POST requests from deepidv.
   </Step>
   <Step title="Register your endpoint">
-    Add your webhook endpoint URL in the deepidv Admin Console under **Integrations > Webhooks**.
+    Add your webhook endpoint URL in the deepidv Admin Console under **Developer Tools > Webhooks**.
   </Step>
   <Step title="Select events">
     Choose which event types you want to subscribe to.
@@ -28,7 +28,7 @@ To start receiving webhook events in your app:
 
 ## Register your endpoint
 
-You can configure webhooks in the [Admin Console](https://app.deepidv.com) under **Integrations > Webhooks**.
+You can configure webhooks in the [Admin Console](https://app.deepidv.com) under **Developer Tools > Webhooks**.
 
 When creating a webhook, you'll provide:
 
@@ -57,6 +57,8 @@ deepidv sends the following event types:
 | `session.status.rejected` | A verification session has been marked as rejected |
 | `session.status.expired` | A verification session has expired |
 | `session.status.failed` | A verification session has hit the configured failed-attempt limit and been auto-failed |
+| `authenticity.image.completed` | An Image Authenticity scan finished |
+| `authenticity.image.failed` | An Image Authenticity scan failed (refunded) |
 
 You can subscribe to all events or only the ones relevant to your integration. See the [Event Object](/webhooks/event-object) reference for the full payload structure.
 
@@ -146,7 +148,7 @@ The legacy header will be removed in a future release. We'll announce the remova
 
 You can send a test event from the Admin Console to verify your endpoint is working correctly:
 
-1. Go to **Integrations > Webhooks** in the [Admin Console](https://app.deepidv.com)
+1. Go to **Developer Tools > Webhooks** in the [Admin Console](https://app.deepidv.com)
 2. Select your webhook
 3. Click **Send Test Event**
 4. Choose the event type to test

@@ -1,0 +1,305 @@
+---
+title: Quickstart
+description: Scan an image and read the result in a few calls
+---
+
+Start with a [sandbox key](/sandbox) and a filename or `externalId` that contains the `edited` hint (see [fixture hints](/api-reference/image-authenticity/sandbox#fixture-hints)). Sandbox scans never charge and return sample results.
+
+<Tip>
+  Using an AI coding agent? [Build with your AI agent](/api-reference/image-authenticity/build-with-ai) has a prompt that produces this integration.
+</Tip>
+
+Set your key in the environment. Run every call from your backend.
+
+```bash
+export DEEPIDV_API_KEY="your-api-key"
+```
+
+## One-call base64 flow
+
+Use this for files up to 7 MB decoded. One request stores the image and submits it, so the scan is charged at once.
+
+<CodeGroup>
+
+```bash cURL
+base64 < claim_photo_edited.jpg | tr -d '\r\n' | jq -Rs '{image: ., filename: "claim_photo_edited.jpg", externalId: "CLM-2026-0001"}' > body.json
+curl -sS -X POST https://api.deepidv.com/v1/authenticity/images \
+  -H "x-api-key: $DEEPIDV_API_KEY" -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" --data-binary @body.json
+```
+
+```javascript Node.js
+import { readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+
+const image = (await readFile("claim_photo_edited.jpg")).toString("base64");
+
+const res = await fetch("https://api.deepidv.com/v1/authenticity/images", {
+  method: "POST",
+  headers: {
+    "x-api-key": process.env.DEEPIDV_API_KEY,
+    "Content-Type": "application/json",
+    "Idempotency-Key": randomUUID(),
+  },
+  body: JSON.stringify({ image, filename: "claim_photo_edited.jpg", externalId: "CLM-2026-0001" }),
+});
+const scan = await res.json();
+console.log(scan.id, scan.status); // aimg_..., PROCESSING (COMPLETE with a sandbox key)
+```
+
+```python Python
+import base64, json, os, uuid
+import requests
+
+with open("claim_photo_edited.jpg", "rb") as f:
+    image = base64.b64encode(f.read()).decode()
+
+res = requests.post(
+    "https://api.deepidv.com/v1/authenticity/images",
+    headers={
+        "x-api-key": os.environ["DEEPIDV_API_KEY"],
+        "Content-Type": "application/json",
+        "Idempotency-Key": str(uuid.uuid4()),
+    },
+    data=json.dumps({"image": image, "filename": "claim_photo_edited.jpg", "externalId": "CLM-2026-0001"}),
+)
+scan = res.json()
+print(scan["id"], scan["status"])  # aimg_..., PROCESSING (COMPLETE with a sandbox key)
+```
+
+</CodeGroup>
+
+The response has `status: "PROCESSING"`. A sandbox key returns `COMPLETE` immediately. Continue at [Get the result](#get-the-result).
+
+## Upload flow
+
+Use this for files up to 20 MB.
+
+<Steps>
+  <Step title="Create the scan">
+    Send `filename`, `contentType` and `sizeBytes`. The response includes an `upload` object.
+
+    <CodeGroup>
+
+    ```bash cURL
+    jq -n --argjson size "$(wc -c < claim_photo_edited.jpg)" \
+      '{filename: "claim_photo_edited.jpg", contentType: "image/jpeg", sizeBytes: $size, externalId: "CLM-2026-0001"}' > body.json
+    curl -sS -X POST https://api.deepidv.com/v1/authenticity/images \
+      -H "x-api-key: $DEEPIDV_API_KEY" -H "Content-Type: application/json" \
+      -H "Idempotency-Key: $(uuidgen)" --data-binary @body.json > scan.json
+    ```
+
+    ```javascript Node.js
+    import { readFile, stat } from "node:fs/promises";
+    import { randomUUID } from "node:crypto";
+
+    const path = "claim_photo_edited.jpg";
+    const { size } = await stat(path);
+
+    const res = await fetch("https://api.deepidv.com/v1/authenticity/images", {
+      method: "POST",
+      headers: {
+        "x-api-key": process.env.DEEPIDV_API_KEY,
+        "Content-Type": "application/json",
+        "Idempotency-Key": randomUUID(),
+      },
+      body: JSON.stringify({
+        filename: "claim_photo_edited.jpg",
+        contentType: "image/jpeg",
+        sizeBytes: size,
+        externalId: "CLM-2026-0001",
+      }),
+    });
+    const scan = await res.json();
+    const { upload } = scan;
+    ```
+
+    ```python Python
+    import json, os, uuid
+    import requests
+
+    path = "claim_photo_edited.jpg"
+
+    res = requests.post(
+        "https://api.deepidv.com/v1/authenticity/images",
+        headers={
+            "x-api-key": os.environ["DEEPIDV_API_KEY"],
+            "Content-Type": "application/json",
+            "Idempotency-Key": str(uuid.uuid4()),
+        },
+        data=json.dumps({
+            "filename": "claim_photo_edited.jpg",
+            "contentType": "image/jpeg",
+            "sizeBytes": os.path.getsize(path),
+            "externalId": "CLM-2026-0001",
+        }),
+    )
+    scan = res.json()
+    upload = scan["upload"]
+    ```
+
+    </CodeGroup>
+
+    The response, abbreviated:
+
+    ```json
+    {
+      "id": "aimg_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+      "object": "authenticity.image",
+      "status": "AWAITING_UPLOAD",
+      "externalId": "CLM-2026-0001",
+      "upload": {
+        "url": "https://uploads.example.com/authenticity/example-object?signature=example",
+        "method": "PUT",
+        "headers": { "Content-Type": "image/jpeg" },
+        "expiresAt": "2026-12-01T10:15:00.000Z"
+      }
+    }
+    ```
+  </Step>
+  <Step title="Upload the file">
+    Send the raw bytes to `upload.url` with a `PUT`, within 15 minutes. Send exactly the headers in `upload.headers`, and no others. The body length must equal `sizeBytes`, or storage rejects the upload. Don't send your `x-api-key` here.
+
+    <CodeGroup>
+
+    ```bash cURL
+    HEADERS=()
+    while IFS= read -r h; do HEADERS+=(-H "$h"); done < <(jq -r '.upload.headers | to_entries[] | "\(.key): \(.value)"' scan.json)
+    curl -sS -X PUT "$(jq -r '.upload.url' scan.json)" "${HEADERS[@]}" --data-binary @claim_photo_edited.jpg
+    ```
+
+    ```javascript Node.js
+    const put = await fetch(upload.url, {
+      method: "PUT",
+      headers: upload.headers,
+      body: await readFile(path),
+    });
+    if (!put.ok) throw new Error(`Upload failed: ${put.status}`);
+    ```
+
+    ```python Python
+    with open(path, "rb") as f:
+        put = requests.put(upload["url"], headers=upload["headers"], data=f)
+    put.raise_for_status()
+    ```
+
+    </CodeGroup>
+  </Step>
+  <Step title="Submit the scan">
+    Call `POST /v1/authenticity/images/{id}/submit`. This is when the scan is charged. It is safe to repeat.
+
+    <CodeGroup>
+
+    ```bash cURL
+    curl -sS -X POST "https://api.deepidv.com/v1/authenticity/images/$(jq -r '.id' scan.json)/submit" \
+      -H "x-api-key: $DEEPIDV_API_KEY"
+    ```
+
+    ```javascript Node.js
+    const submitted = await fetch(
+      `https://api.deepidv.com/v1/authenticity/images/${scan.id}/submit`,
+      { method: "POST", headers: { "x-api-key": process.env.DEEPIDV_API_KEY } },
+    );
+    console.log((await submitted.json()).status); // PROCESSING (COMPLETE with a sandbox key)
+    ```
+
+    ```python Python
+    submitted = requests.post(
+        f"https://api.deepidv.com/v1/authenticity/images/{scan['id']}/submit",
+        headers={"x-api-key": os.environ["DEEPIDV_API_KEY"]},
+    )
+    print(submitted.json()["status"])  # PROCESSING (COMPLETE with a sandbox key)
+    ```
+
+    </CodeGroup>
+  </Step>
+</Steps>
+
+An upload-flow scan that you create but never submit becomes `EXPIRED` after 1 hour. You aren't charged for it.
+
+## Get the result
+
+Poll `GET /v1/authenticity/images/{id}` every 3 seconds, backing off to 15 seconds. Stop when `status` is `COMPLETE`, `FAILED`, `EXPIRED` or `DELETED`.
+
+<CodeGroup>
+
+```javascript Node.js
+const done = new Set(["COMPLETE", "FAILED", "EXPIRED", "DELETED"]);
+let delay = 3000;
+let scanResult;
+while (true) {
+  const r = await fetch(`https://api.deepidv.com/v1/authenticity/images/${scan.id}`, {
+    headers: { "x-api-key": process.env.DEEPIDV_API_KEY },
+  });
+  scanResult = await r.json();
+  if (done.has(scanResult.status)) break;
+  await new Promise((resolve) => setTimeout(resolve, delay));
+  delay = Math.min(delay * 1.5, 15000);
+}
+console.log(scanResult.result?.verdict, scanResult.result?.riskScore);
+```
+
+```python Python
+import time
+
+done = {"COMPLETE", "FAILED", "EXPIRED", "DELETED"}
+delay = 3
+while True:
+    r = requests.get(
+        f"https://api.deepidv.com/v1/authenticity/images/{scan['id']}",
+        headers={"x-api-key": os.environ["DEEPIDV_API_KEY"]},
+    )
+    scan_result = r.json()
+    if scan_result["status"] in done:
+        break
+    time.sleep(delay)
+    delay = min(delay * 1.5, 15)
+result = scan_result.get("result") or {}
+print(result.get("verdict"), result.get("riskScore"))
+```
+
+</CodeGroup>
+
+For production, use [webhooks](/api-reference/image-authenticity/webhooks) instead of polling.
+
+A `COMPLETE` response, abbreviated:
+
+```json
+{
+  "id": "aimg_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+  "object": "authenticity.image",
+  "status": "COMPLETE",
+  "externalId": "CLM-2026-0001",
+  "result": {
+    "schemaVersion": "forensics.v1",
+    "verdict": "EDITED",
+    "riskScore": 88,
+    "confidence": "HIGH",
+    "summary": "This image appears to have been altered. The crumpled bumper has no debris or water disturbance beneath it.",
+    "contentType": "VEHICLE_DAMAGE",
+    "captureSource": "RE_ENCODED",
+    "image": { "width": 1216, "height": 1616, "declaredType": "image/jpeg", "detectedType": "image/jpeg" },
+    "findings": [
+      {
+        "id": "F1",
+        "category": "EDITED_REGION",
+        "severity": "HIGH",
+        "title": "Added rear bumper damage",
+        "detail": "The crumpled panel has no debris, paint transfer or water disturbance beneath it, unlike the rest of the wet scene.",
+        "region": { "x": 0.36, "y": 0.27, "w": 0.33, "h": 0.22 }
+      }
+    ],
+    "documentChecks": [],
+    "file": { "aiMetadataMarkers": [], "notes": ["No camera information (typical of shared or re-saved images)."] }
+  },
+  "previewUrl": "https://previews.example.com/authenticity/example-preview?signature=example"
+}
+```
+
+`previewUrl` is a link to the scanned image that works for 15 minutes. Don't store it. Request the scan again for a fresh link.
+
+## Next
+
+- [Results](/api-reference/image-authenticity/results) explains every field in `result`.
+- [Drawing regions](/api-reference/image-authenticity/drawing-regions) shows how to mark findings on the image.
+- [Errors](/api-reference/image-authenticity/errors) lists the error codes and how to handle them.

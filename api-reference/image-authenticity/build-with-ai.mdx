@@ -1,0 +1,130 @@
+---
+title: Build with your AI agent
+description: "Paste one prompt into your AI coding agent to build a claims-photo checker on the Image Authenticity API."
+---
+
+Copy the prompt below into your AI coding agent. It tells the agent how to call the API safely, test against the sandbox first, and draw marked regions. Every page on this site is also available as Markdown: append `.md` to its URL, or use the page menu's **Copy page** option.
+
+## The prompt
+
+```text
+Build a claims-photo authenticity checker using the deepidv Image Authenticity API.
+
+Read these pages before writing code (each is plain Markdown):
+https://docs.deepidv.com/api-reference/image-authenticity/quickstart.md
+https://docs.deepidv.com/api-reference/image-authenticity/results.md
+https://docs.deepidv.com/api-reference/image-authenticity/drawing-regions.md
+https://docs.deepidv.com/api-reference/image-authenticity/webhooks.md
+https://docs.deepidv.com/api-reference/image-authenticity/errors.md
+https://docs.deepidv.com/api-reference/image-authenticity/sandbox.md
+Use only endpoints, fields and values from those pages. If something you need isn't there, ask me instead of guessing.
+
+SECURITY (non-negotiable)
+- Call deepidv only from my server. Read the key from the DEEPIDV_API_KEY environment variable and send it in the x-api-key header.
+- Never send the key to a browser or mobile app, never put it in a client bundle, URL, log line or error message, and never commit it.
+- Browsers upload photos to my server, never directly to deepidv. Check type and size on my server first.
+- Never log upload URLs, previewUrl values, image bytes or base64 image strings.
+- Verify every webhook signature before parsing or acting on the body.
+
+API BASICS
+- Base URL https://api.deepidv.com. All paths start with /v1/authenticity/images. JSON in and out.
+- Images only, up to 20 MB: JPEG, PNG, WEBP, HEIC/HEIF, AVIF, TIFF, BMP, GIF (first frame). No image URLs.
+- Put the claim number in externalId (max 128 characters). metadata takes up to 20 string key-value pairs. Both are echoed back.
+
+SUBMITTING AN IMAGE
+- Files up to 7 MB: one call. POST /v1/authenticity/images with {"image": "<base64 of the file bytes>", "filename": "<original filename>", "externalId": "<claim number>"}. The scan starts immediately and is charged.
+- Larger files (up to 20 MB): three calls.
+  1. POST /v1/authenticity/images with {"filename", "contentType", "sizeBytes", "externalId"}. The response has status AWAITING_UPLOAD and upload: {url, method, headers, expiresAt}.
+  2. PUT the raw file bytes to upload.url, sending exactly the headers in upload.headers and no x-api-key. The body length must equal sizeBytes. The URL expires after 15 minutes. If it expires first, repeat step 1 with the same Idempotency-Key and body to get a fresh URL.
+  3. POST /v1/authenticity/images/{id}/submit. This starts the scan and charges it. Calling submit again is safe and charges nothing.
+- Up to 10 files: POST /v1/authenticity/images/batch with {"items": [...]}, where each item is the upload form {"filename", "contentType", "sizeBytes", "externalId"}. Batch takes no base64 images. The response is {"object": "list", "data": [scans]}. PUT and submit each scan as in steps 2 and 3.
+- Send an Idempotency-Key header on every create and batch call: a new UUID for each new scan or batch, and the same key and body when retrying that request. This prevents duplicate scans and double charges. Keys are remembered for 24 hours. A replayed response has the header Idempotent-Replayed: true.
+
+GETTING RESULTS
+- Status moves AWAITING_UPLOAD -> PROCESSING -> COMPLETE or FAILED. EXPIRED means the image was never uploaded or submitted within 1 hour. DELETED means the scan was deleted.
+- Use webhooks in production. Add an endpoint subscribed to authenticity.image.completed and authenticity.image.failed.
+  - Verify the deepidv-webhook-signature header (t=<unix seconds>,v1=<hex>) against the raw request body before parsing JSON: HMAC-SHA256 over "<t>.<raw body>" with the full signing secret from DEEPIDV_WEBHOOK_SECRET (it starts with whsec_), constant-time compare, accept any matching v1, and reject timestamps more than 5 minutes from now.
+  - Return 2xx quickly, process asynchronously, and ignore event ids you've already handled.
+  - The event's data is the scan object, with previewUrl set to null.
+  - Webhooks are sent only for scans created with a live key. Sandbox scans never send them.
+- Also implement polling as a fallback: GET /v1/authenticity/images/{id} every 3 seconds, backing off to 15 seconds, until the status is COMPLETE, FAILED, EXPIRED or DELETED.
+  - Use polling when you have no webhook for a scan. A scan stuck in PROCESSING for more than 20 minutes is failed and refunded without a webhook, so poll any scan you haven't heard about after about 20 minutes.
+- Store the result JSON and the scan id with the claim. Never store previewUrl: it expires after 15 minutes and is null in webhooks. Call GET for a fresh one when you show the image.
+
+SHOWING THE RESULT
+- result.verdict and result.riskScore: AUTHENTIC (0-30) = pass; INCONCLUSIVE (31-64) = send to manual review; EDITED or AI_GENERATED (65-100) = flag for investigation. Treat any value you don't recognize as INCONCLUSIVE, and ignore fields you don't recognize.
+- Show the verdict, risk score, confidence, summary, findings (title, detail, severity), documentChecks (expected vs found), and file.notes. file.notes are informational, never evidence on their own.
+- A FAILED scan has no result. Show error.code with your own message for it.
+- Render every string from the API as text (escape it). Never inject it as HTML.
+- Use the verdict to route a claim, not as the only reason to deny one.
+
+DRAWING REGIONS
+- A region is {x, y, w, h}: fractions (0-1) of the image width and height, origin top-left.
+- Display previewUrl as an <img> with display:block, max-width:100%, height:auto inside a wrapper with position:relative and display:inline-block. Never use object-fit on it.
+- Place each box absolutely at left = x*100%, top = y*100%, width = w*100%, height = h*100%.
+- Box findings that have a region, except categories AUTHENTIC_SIGNAL and DOCUMENT_INCONSISTENCY, then documentChecks with status FAIL that have a region. Number them 1, 2, 3 in that order, and show the same numbers in the findings list. Colors: HIGH red, MEDIUM amber, LOW blue, INFO grey; failed document checks red.
+- Finding and check ids (such as F1) are only unique within one result. Use them to link boxes to list items, never as keys across scans.
+- If imageExpired is true, show the result without the image.
+
+ERRORS AND RETRIES
+- Errors look like {"error": "<message>", "code": "<code>"}. Branch on code, never on the message. Authentication errors can have no code, so branch on the HTTP status for those.
+- Retry with exponential backoff and jitter only on network errors, 429 rate_limited (wait for the Retry-After header first), 500 and 503, reusing the same Idempotency-Key.
+- Never retry other 4xx unchanged:
+  - 400 invalid_request, 413 file_too_large and 415 unsupported_media_type: show a clear message to the user.
+  - 401, or 403 without a code (including {"message": "Forbidden"}): the API key is missing or invalid. Stop and alert an admin.
+  - 403 authenticity_not_enabled or LIVE_API_ACCESS_REQUIRED: the account isn't set up for this. Alert an admin.
+  - 402 insufficient_balance: alert an admin; nothing was charged.
+  - 404 not_found: the scan doesn't exist for this key. Sandbox and live keys can't see each other's scans.
+  - 409 invalid_state with reason idempotency_key_reused: the body changed, so start a new attempt with a new key.
+  - 409 invalid_state with reason idempotency_key_in_progress: wait, then retry the same request with backoff for up to about a minute. If it still says in progress, list scans by the externalId you sent (GET /v1/authenticity/images?externalId=...). Use the scan if one exists; only if none exists, retry with a new Idempotency-Key. Never loop on the old key: it can stay in progress for up to 24 hours.
+  - Any other 409 invalid_state, or 422 upload_missing / upload_size_mismatch: GET the scan. If it is EXPIRED, create a new scan with a new Idempotency-Key. Otherwise redo the upload or move on.
+- Default limits are 30 scans per minute and 1,000 per day per organization. A batch of 10 counts as 10.
+- A FAILED scan is refunded automatically. To retry it, create a new scan.
+
+SANDBOX FIRST
+- Build and test with a sandbox key in DEEPIDV_API_KEY. Sandbox scans are free, complete immediately with sample results, and use separate rate-limit counters.
+- Choose a fixture by putting one of these words in the filename or externalId: authentic, edited, ai_generated, inconclusive, document_fail, failed. With no hint you get authentic. Use one hint per field.
+- Write one automated test per fixture, including the failed path, the region overlay (edited, document_fail) and a webhook signature test with a wrong secret. Sandbox sends no webhooks, so test the webhook endpoint with payloads your tests sign themselves.
+- Going live must only mean changing DEEPIDV_API_KEY and setting DEEPIDV_WEBHOOK_SECRET to the live endpoint's signing secret. I'll register the webhook endpoint in the deepidv Admin Console myself; don't try to do it from code.
+
+WHAT TO BUILD
+1. A server endpoint that accepts 1-10 photos plus an optional claim reference, validates them, submits each one, and saves the scan ids.
+2. A webhook endpoint with signature verification, plus the polling fallback.
+3. A results view: verdict badge, risk score, summary, the image with numbered region boxes linked to the findings list, document checks and file notes.
+4. Tests against the sandbox fixtures, and a README listing DEEPIDV_API_KEY and DEEPIDV_WEBHOOK_SECRET.
+
+BEFORE YOU FINISH, CONFIRM
+- The API key appears nowhere in client code, built assets, logs or the repo.
+- Upload URLs, previewUrl values and image bytes never appear in logs.
+- Every create and batch call sends an Idempotency-Key, and retries reuse it.
+- Webhook signatures are verified on the raw body before parsing.
+- Scans with no webhook after about 20 minutes are polled.
+- previewUrl is never stored.
+- Region boxes line up on a portrait photo and on a landscape photo.
+- All sandbox fixture tests pass.
+```
+
+## Pages your agent should read
+
+- `https://docs.deepidv.com/api-reference/image-authenticity/overview.md`
+- `https://docs.deepidv.com/api-reference/image-authenticity/quickstart.md`
+- `https://docs.deepidv.com/api-reference/image-authenticity/results.md`
+- `https://docs.deepidv.com/api-reference/image-authenticity/drawing-regions.md`
+- `https://docs.deepidv.com/api-reference/image-authenticity/webhooks.md`
+- `https://docs.deepidv.com/api-reference/image-authenticity/errors.md`
+- `https://docs.deepidv.com/api-reference/image-authenticity/sandbox.md`
+- `https://docs.deepidv.com/webhooks/overview.md`
+- `https://docs.deepidv.com/assets/openapi-authenticity.yaml`
+
+## Check the agent's work
+
+Before you ship what the agent built, confirm that:
+
+- The API key appears nowhere in client code, built assets, logs or the repo.
+- Upload URLs, `previewUrl` values and image bytes never appear in logs.
+- Every create and batch call sends an `Idempotency-Key`, and retries reuse it.
+- Webhook signatures are verified on the raw body before parsing.
+- Scans with no webhook after about 20 minutes are polled.
+- `previewUrl` is never stored.
+- Region boxes line up on a portrait photo and on a landscape photo.
+- All sandbox fixture tests pass.

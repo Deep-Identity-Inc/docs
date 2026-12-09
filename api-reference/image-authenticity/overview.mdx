@@ -1,0 +1,75 @@
+---
+title: Overview
+description: Check claim photos, receipts and other images for edits or AI generation
+---
+
+Image Authenticity checks claim photos, receipts and other images for edits or AI generation, and you call it from your backend. Each scan returns a verdict, a 0-100 risk score, marked regions with explanations, document arithmetic checks and file notes.
+
+<Tip>
+  Building with an AI coding agent? See [Build with your AI agent](/api-reference/image-authenticity/build-with-ai) for a ready-made prompt.
+</Tip>
+
+## What it detects
+
+- **Edited regions.** Areas of a real photo or document that were altered, such as added damage, changed figures or inserted objects.
+- **AI-generated images.** Images that were synthesized, with no real capture underneath.
+- **Generation artifacts.** Texture, lighting and structure patterns typical of generated images.
+- **Physically implausible scenes.** Damage or objects that don't fit the surrounding scene.
+- **Document math and consistency.** Arithmetic checks on receipts, invoices and estimates: `SUM`, `PERCENT_OF`, `EQUALS`, `PRODUCT` and `DUPLICATE_LABEL`.
+- **Metadata markers.** Content credentials that declare AI generation.
+
+## Verdicts and what to do
+
+| Verdict | Score | Suggested action |
+|---|---|---|
+| `AUTHENTIC` | 0–30 | Straight-through processing |
+| `INCONCLUSIVE` | 31–64 | Manual review |
+| `EDITED` | 65–100 | Investigate the marked regions |
+| `AI_GENERATED` | 65–100 | Investigate. No real capture underlies the image. |
+
+Use the verdict to route a claim, not as the only reason to deny one.
+
+## Insurance claims
+
+For first notice of loss (FNOL), scan each damage photo as it arrives and route on the verdict. For repair estimates and invoices, the result has `contentType: DOCUMENT` and a `documentChecks` array that tells you which figures don't add up. Set `externalId` to the claim number so you can find every scan for a claim. You can send up to 10 images per claim in one batch. Batch accepts upload-form items only; create each item with `filename`, `contentType` and `sizeBytes`.
+
+## Limits of the analysis
+
+- The API accepts images only. It doesn't accept video, audio or PDF.
+- Screenshots, re-saves and chat apps strip camera data. `captureSource: RE_ENCODED` is context, not evidence.
+- A missing content credential (C2PA) or camera record is not evidence of tampering.
+- `EDITED` doesn't separate AI-assisted editing from manual editing.
+- Results are probabilistic. Pair them with your claims process.
+- The API doesn't fetch image URLs. Upload the file or send base64.
+
+## Access
+
+- Image Authenticity is on for every organization, with live and sandbox keys.
+- Send your key in the `x-api-key` header from your backend only. See [Authentication](/authentication).
+- A `403` with `authenticity_not_enabled` means the feature was turned off for your organization. Contact support.
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/api-reference/image-authenticity/quickstart">
+    Scan your first image.
+  </Card>
+  <Card title="Build with your AI agent" icon="robot" href="/api-reference/image-authenticity/build-with-ai">
+    Use a ready-made prompt.
+  </Card>
+  <Card title="Results" icon="list-check" href="/api-reference/image-authenticity/results">
+    Read every field in a result.
+  </Card>
+  <Card title="Drawing regions" icon="draw-square" href="/api-reference/image-authenticity/drawing-regions">
+    Mark findings on the image.
+  </Card>
+  <Card title="Webhooks" icon="bell" href="/api-reference/image-authenticity/webhooks">
+    Get results without polling.
+  </Card>
+  <Card title="Sandbox" icon="flask" href="/api-reference/image-authenticity/sandbox">
+    Test with sample results.
+  </Card>
+  <Card title="Pricing" icon="receipt" href="/api-reference/image-authenticity/pricing">
+    $0.60 per image.
+  </Card>
+</CardGroup>

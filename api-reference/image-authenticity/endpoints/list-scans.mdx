@@ -1,0 +1,9 @@
+---
+title: List image scans
+description: Page through scans with filters
+openapi: /assets/openapi-authenticity.yaml GET /v1/authenticity/images
+---
+
+Filter by `status`, `verdict`, `externalId`, `createdFrom`, and `createdTo`. Results are newest first and cover the mode of your API key, live or sandbox.
+
+Pagination uses a cursor. Set `limit` up to 100, then pass `nextCursor` from the response as `cursor` while `hasMore` is `true`. A page can hold fewer than `limit` items while `hasMore` is `true`.
