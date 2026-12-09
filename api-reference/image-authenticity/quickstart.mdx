@@ -22,7 +22,7 @@ Use this for files up to 7 MB decoded. One request stores the image and submits 
 <CodeGroup>
 
 ```bash cURL
-base64 < claim_photo_edited.jpg | tr -d '\r\n' | jq -Rs '{image: ., externalId: "CLM-2026-0001"}' > body.json
+base64 < claim_photo_edited.jpg | tr -d '\r\n' | jq -Rs '{image: ., filename: "claim_photo_edited.jpg", externalId: "CLM-2026-0001"}' > body.json
 curl -sS -X POST https://api.deepidv.com/v1/authenticity/images \
   -H "x-api-key: $DEEPIDV_API_KEY" -H "Content-Type: application/json" \
   -H "Idempotency-Key: $(uuidgen)" --data-binary @body.json
@@ -41,10 +41,10 @@ const res = await fetch("https://api.deepidv.com/v1/authenticity/images", {
     "Content-Type": "application/json",
     "Idempotency-Key": randomUUID(),
   },
-  body: JSON.stringify({ image, externalId: "CLM-2026-0001" }),
+  body: JSON.stringify({ image, filename: "claim_photo_edited.jpg", externalId: "CLM-2026-0001" }),
 });
 const scan = await res.json();
-console.log(scan.id, scan.status); // aimg_..., PROCESSING
+console.log(scan.id, scan.status); // aimg_..., PROCESSING (COMPLETE with a sandbox key)
 ```
 
 ```python Python
@@ -61,19 +61,19 @@ res = requests.post(
         "Content-Type": "application/json",
         "Idempotency-Key": str(uuid.uuid4()),
     },
-    data=json.dumps({"image": image, "externalId": "CLM-2026-0001"}),
+    data=json.dumps({"image": image, "filename": "claim_photo_edited.jpg", "externalId": "CLM-2026-0001"}),
 )
 scan = res.json()
-print(scan["id"], scan["status"])  # aimg_..., PROCESSING
+print(scan["id"], scan["status"])  # aimg_..., PROCESSING (COMPLETE with a sandbox key)
 ```
 
 </CodeGroup>
 
-The response has `status: "PROCESSING"`. Continue at [Get the result](#get-the-result).
+The response has `status: "PROCESSING"`. A sandbox key returns `COMPLETE` immediately. Continue at [Get the result](#get-the-result).
 
 ## Upload flow
 
-Use this for files up to 20 MB, or when you send a batch of large images.
+Use this for files up to 20 MB.
 
 <Steps>
   <Step title="Create the scan">
@@ -200,7 +200,7 @@ Use this for files up to 20 MB, or when you send a batch of large images.
       `https://api.deepidv.com/v1/authenticity/images/${scan.id}/submit`,
       { method: "POST", headers: { "x-api-key": process.env.DEEPIDV_API_KEY } },
     );
-    console.log((await submitted.json()).status); // PROCESSING
+    console.log((await submitted.json()).status); // PROCESSING (COMPLETE with a sandbox key)
     ```
 
     ```python Python
@@ -208,14 +208,14 @@ Use this for files up to 20 MB, or when you send a batch of large images.
         f"https://api.deepidv.com/v1/authenticity/images/{scan['id']}/submit",
         headers={"x-api-key": os.environ["DEEPIDV_API_KEY"]},
     )
-    print(submitted.json()["status"])  # PROCESSING
+    print(submitted.json()["status"])  # PROCESSING (COMPLETE with a sandbox key)
     ```
 
     </CodeGroup>
   </Step>
 </Steps>
 
-A scan that you create but never upload or submit becomes `EXPIRED` after 1 hour. You aren't charged for it.
+An upload-flow scan that you create but never submit becomes `EXPIRED` after 1 hour. You aren't charged for it.
 
 ## Get the result
 

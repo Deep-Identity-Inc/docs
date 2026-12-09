@@ -31,7 +31,7 @@ Use the verdict to route a claim, not as the only reason to deny one.
 
 ## Insurance claims
 
-For first notice of loss (FNOL), scan each damage photo as it arrives and route on the verdict. For repair estimates and invoices, the result has `contentType: DOCUMENT` and a `documentChecks` array that tells you which figures don't add up. Set `externalId` to the claim number so you can find every scan for a claim. You can send up to 10 images per claim in one batch. For a batch with several large images, use upload URLs instead of inline base64.
+For first notice of loss (FNOL), scan each damage photo as it arrives and route on the verdict. For repair estimates and invoices, the result has `contentType: DOCUMENT` and a `documentChecks` array that tells you which figures don't add up. Set `externalId` to the claim number so you can find every scan for a claim. You can send up to 10 images per claim in one batch. Batch accepts upload-form items only; create each item with `filename`, `contentType` and `sizeBytes`.
 
 ## Limits of the analysis
 
