@@ -62,7 +62,7 @@ Send an `Idempotency-Key` header on create and batch requests. Use one UUID for 
 - The same key while the first request is still running returns `409 invalid_state` with `reason: "idempotency_key_in_progress"`. Retry the same request a few times with backoff, for up to about a minute.
 - A key is remembered for 24 hours, separately for live and sandbox keys.
 - A replay doesn't charge again and doesn't count against your rate limits.
-- A replay of a scan you have since deleted returns `404 not_found`.
+- A replay of a scan you have since deleted returns `201` with the scan in `DELETED` status.
 
 If a keyed request is interrupted on our side before it finishes, its key can keep returning `idempotency_key_in_progress` until the key expires, up to 24 hours later. deepidv does this on purpose, so an unknown outcome is never charged twice. If retries with backoff keep getting `idempotency_key_in_progress`, don't wait out the 24 hours:
 

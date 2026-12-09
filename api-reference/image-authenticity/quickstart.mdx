@@ -254,8 +254,8 @@ while True:
         break
     time.sleep(delay)
     delay = min(delay * 1.5, 15)
-result = scan_result["result"]
-print(result["verdict"], result["riskScore"])
+result = scan_result.get("result") or {}
+print(result.get("verdict"), result.get("riskScore"))
 ```
 
 </CodeGroup>
