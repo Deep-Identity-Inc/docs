@@ -108,8 +108,8 @@ html.dark .pb-root, .dark .pb-root { --pb-border: rgba(255, 255, 255, 0.12); --p
 .pb-copy[data-state="copied"] .pb-i-check { opacity: 1; transform: scale(1) rotate(0deg); }
 .pb-label { transition: opacity 150ms ease; }
 @keyframes pb-pop { 0% { transform: scale(1); } 40% { transform: scale(1.07); } 100% { transform: scale(1); } }
-.pb-scroll { position: relative; overflow: auto; transition: max-height 260ms ease; }
-.pb-pre { margin: 0 !important; overflow-wrap: anywhere; padding: 1rem !important; background: transparent !important; border: 0 !important; border-radius: 0 !important; color: var(--pb-text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.8125rem; line-height: 1.6; white-space: pre-wrap; word-break: break-word; tab-size: 2; }
+.pb-scroll { position: relative; overflow: auto; font-size: 0.8125rem; transition: max-height 260ms ease; }
+.pb-pre { margin: 0 !important; overflow-wrap: anywhere; padding: 1rem !important; background: transparent !important; border: 0 !important; border-radius: 0 !important; color: var(--pb-text); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1em !important; line-height: 1.6 !important; white-space: pre-wrap; word-break: break-word; tab-size: 2; }
 .pb-fade { position: sticky; bottom: 0; height: 2.5rem; margin-top: -2.5rem; pointer-events: none; background: linear-gradient(var(--pb-fade), var(--pb-fade-to)); }
 .pb-foot { display: flex; justify-content: center; padding: 0.375rem; border-top: 1px solid var(--pb-border); background: var(--pb-head); }
 .pb-toggle { border: 0; background: transparent; color: var(--pb-accent); font-size: 0.8125rem; font-weight: 600; cursor: pointer; padding: 0.25rem 0.75rem; border-radius: 6px; display: inline-flex; align-items: center; gap: 0.35rem; }
