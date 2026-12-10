@@ -104,7 +104,7 @@ components:
           type:
           - string
           - 'null'
-          description: When the scan was submitted for analysis, which is also when it was charged (ISO 8601 UTC). Set in the same request for a base64 create. `null` while `AWAITING_UPLOAD` and for `EXPIRED` scans; the 20-minute processing limit counts from here.
+          description: When the scan was submitted for analysis, which is also when it was charged (ISO 8601 UTC). Set in the same request for a base64 create. `null` while `AWAITING_UPLOAD` and for `EXPIRED` scans; the 35-minute processing limit counts from here.
         completed_at:
           type:
           - string
@@ -1658,7 +1658,7 @@ paths:
       tags:
       - Image Authenticity
       summary: Get an image authenticity scan
-      description: Returns the scan. `result` is set when `status` is `COMPLETE`. `preview_url` is a fresh short-lived link to a plain JPEG copy of the submitted image (orientation corrected, long edge at most 2048 px, no markings; use `result.findings[].region` to draw regions yourself) while the image is retained, otherwise null (`image_expired`). In sandbox it links to the uploaded original. A live scan still `PROCESSING` 20 minutes after submit is failed with `PROCESSING_FAILED` and refunded, and an `authenticity.image.failed` webhook is sent for it; a result that finishes after that is discarded, so the scan stays `FAILED`.
+      description: Returns the scan. `result` is set when `status` is `COMPLETE`. `preview_url` is a fresh short-lived link to a plain JPEG copy of the submitted image (orientation corrected, long edge at most 2048 px, no markings; use `result.findings[].region` to draw regions yourself) while the image is retained, otherwise null (`image_expired`). In sandbox it links to the uploaded original. A live scan still `PROCESSING` 35 minutes after submit is failed with `PROCESSING_FAILED` and refunded, and an `authenticity.image.failed` webhook is sent for it; a result that finishes after that is discarded, so the scan stays `FAILED`.
       security:
       - ApiKeyAuth: []
       parameters:
