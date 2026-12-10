@@ -1,0 +1,65 @@
+---
+title: Create client token
+description: Mint a fresh single-use client token for an embedded session
+---
+
+```http
+POST https://api.deepidv.com/v1/sessions/{id}/client-token
+```
+
+Mints a fresh, single-use client token for an existing embedded session. This request does not create a session or incur another session charge. The session must belong to the organization associated with the API key.
+
+## Path parameters
+
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | Yes | ID of the existing embedded session |
+
+## Headers
+
+| Header | Required | Description |
+|---|---|---|
+| `x-api-key` | Yes | Server-side DeepIDV API key |
+| `Content-Type` | Yes | `application/json` |
+
+## Request body
+
+The body is optional. If provided, it may narrow the token to one origin that is already configured for the organization. The origin must match exactly.
+
+```json
+{ "allowed_origin": "https://app.example.com" }
+```
+
+Never call this endpoint from browser code with a DeepIDV API key. Authenticate and authorize the user on your server before returning the minted token.
+
+## Response
+
+### 200 — Success
+
+```json
+{
+  "session_id": "8b2e6f1a-0000-4000-8000-0000000000aa",
+  "client_token": "eyJ…",
+  "client_token_expires_at": "2026-11-22T16:01:00.000Z",
+  "expires_at": "2026-11-23T15:04:05.000Z"
+}
+```
+
+The token expires after 15 minutes and can be used once. Store the session ID so your server can mint a new token when the user resumes.
+
+## Errors
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | Request body is invalid |
+| `400` | `EMBED_ORIGIN_NOT_CONFIGURED` | Requested origin is not in the organization's configured live origins |
+| `401` | — | API key is missing or invalid |
+| `403` | `LIVE_API_ACCESS_REQUIRED`, `EMBED_NOT_AVAILABLE_IN_REGION`, `EMBED_NOT_CONFIGURED`, `EMBED_DISABLED` | Organization, region, or Embed configuration does not allow minting |
+| `404` | `SESSION_NOT_FOUND` | Session does not exist or belongs to another organization |
+| `409` | `SESSION_NOT_EMBED` | Session was created as a hosted session |
+| `409` | `SESSION_VOIDED` | Session was voided |
+| `410` | `SESSION_EXPIRED` | Session has expired |
+| `429` | `RATE_LIMITED` | Session or organization rate limit was reached; response includes `Retry-After` |
+| `503` | `EMBED_CONFIG_UNAVAILABLE`, `EMBED_RATE_LIMIT_UNAVAILABLE` | Embed configuration or rate-limit service is unavailable |
+
+The related Web Embed integration guide is distributed separately during the private beta.

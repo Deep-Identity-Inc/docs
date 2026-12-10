@@ -1,0 +1,269 @@
+---
+title: Web embed
+description: Embed DeepIDV verification in your web application
+---
+
+This guide is for the private beta. Keep this page's URL private until the v1.1 documentation release; it is intentionally not listed in the docs navigation.
+
+## How it works
+
+Your server creates the session and keeps the DeepIDV API key. It returns a short-lived, single-use client token to your page. The SDK sends that token to the embedded verification frame using a checked `postMessage` handshake. The frame exchanges it for a session-bound token and runs the workflow.
+
+```text
+Your server ── API key ──> DeepIDV API: create embed session
+     │                              │
+     └── client token ──> Your page ── SDK ──> embed.deepidv.com
+                                                   │
+                                         verification workflow
+```
+
+The browser events describe UI progress only. Use your configured webhook or your server's `GET /v1/sessions/{id}` request for a verification decision.
+
+## Before you start
+
+- Use an organization with **Live API enabled**, a server-side API key, and an active workflow. Embedded sessions require a workflow and do not send email or SMS invitations.
+- Allow the embed frame host, https://embed.deepidv.com, in your CSP and Permissions-Policy.
+- In Backoffice, open your organization's Embed settings and add each exact HTTPS origin that will host the flow (for example, `https://app.example.com`). Origins include scheme and port, and do not include a path. Localhost is for development only.
+- The configured origins are the allowlist. `allowed_origin` can narrow a token to one of those origins; it cannot add a new origin.
+- Choose a region that has Embed enabled. The signed client token includes the correct embed host, so the SDK does not need a region setting. EU availability is coming; no launch date is promised here.
+
+## Create a session on your server
+
+Set `embed` to `true`, provide an active `workflow_id`, and omit both invite flags or set them to `false`. Your API key must never be sent to the browser.
+
+```bash
+curl -X POST "https://api.deepidv.com/v1/sessions" \
+  -H 'Content-Type: application/json' \
+  -H 'x-api-key: YOUR_SERVER_SIDE_API_KEY' \
+  -d '{
+    "email": "applicant@example.com",
+    "workflow_id": "YOUR_ACTIVE_WORKFLOW_ID",
+    "embed": true,
+    "send_email_invite": false,
+    "send_phone_invite": false
+  }'
+```
+
+Embedded sessions expire 24 hours after creation, regardless of the workflow's expiry setting.
+
+The response includes `id`, `client_token`, and `client_token_expires_at`. Return the session ID and token to the signed-in user who owns that session. Keep the response behind your own authentication and authorization checks.
+
+```javascript Node.js
+async function createVerificationSession() {
+  const response = await fetch(`https://api.deepidv.com/v1/sessions`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": process.env.DEEP_IDV_API_KEY,
+    },
+    body: JSON.stringify({
+      email: "applicant@example.com",
+      workflow_id: process.env.DEEP_IDV_WORKFLOW_ID,
+      embed: true,
+      send_email_invite: false,
+      send_phone_invite: false,
+    }),
+  });
+  if (!response.ok) throw new Error(`Session creation failed: ${response.status}`);
+  const session = await response.json();
+  // Return only what this authenticated user is allowed to access.
+  return { sessionId: session.id, clientToken: session.client_token };
+}
+```
+
+```python Python
+import os
+import requests
+
+response = requests.post(
+    "https://api.deepidv.com/v1/sessions",
+    headers={"x-api-key": os.environ["DEEP_IDV_API_KEY"]},
+    json={
+        "email": "applicant@example.com",
+        "workflow_id": os.environ["DEEP_IDV_WORKFLOW_ID"],
+        "embed": True,
+        "send_email_invite": False,
+        "send_phone_invite": False,
+    },
+    timeout=15,
+)
+response.raise_for_status()
+session = response.json()
+# Return only what this authenticated user is allowed to access.
+client_token = session["client_token"]
+```
+
+### Re-mint a token when resuming
+
+Client tokens expire after 15 minutes and are single-use. Store the session ID, not the token. When the user resumes, your authenticated server should request a fresh token:
+
+```bash
+curl -X POST "https://api.deepidv.com/v1/sessions/SESSION_ID/client-token" \
+  -H 'Content-Type: application/json' \
+  -H 'x-api-key: YOUR_SERVER_SIDE_API_KEY' \
+  -d '{"allowed_origin":"https://app.example.com"}'
+```
+
+The optional `allowed_origin` must exactly match an origin already configured for your organization. Re-minting does not create another session or charge for another session. See [Create client token](/api-reference/sessions/create-client-token).
+
+## Add the SDK to your page
+
+Install the packages in your application:
+
+```bash
+npm install @deepidv/web @deepidv/react
+```
+
+### Vanilla JavaScript
+
+Fetch the token from your own authenticated server route. Do not put the API key in browser code.
+
+```javascript
+import { createClient } from "@deepidv/web";
+
+const verify = createClient({
+  clientToken: async () => {
+    const response = await fetch("/api/verification/client-token", { method: "POST" });
+    if (!response.ok) throw new Error("Unable to start verification");
+    const { clientToken } = await response.json();
+    return clientToken;
+  },
+  onComplete: ({ sessionId }) => { document.querySelector("#status").textContent = `Submitted: ${sessionId}`; },
+  onCancel: () => { document.querySelector("#status").textContent = "You can resume verification later."; },
+  onError: ({ code }) => { document.querySelector("#status").textContent = `Unable to open verification (${code}).`; },
+});
+
+document.querySelector("#verify").addEventListener("click", () => { void verify.open(); });
+```
+
+Add `<button id="verify">Verify identity</button><p id="status" aria-live="polite"></p>` to the page. Replace `/api/verification/client-token` with an authenticated route in your app.
+
+`onComplete` and other SDK callbacks are display signals, not verification decisions. Confirm the result on your server through webhooks or `GET /v1/sessions/{id}`.
+
+### React
+
+```tsx
+import { DeepIDVVerify } from "@deepidv/react";
+
+export function VerifyButton({ open, onClose }) {
+  return (
+    <DeepIDVVerify
+      open={open}
+      clientToken={async () => {
+        const response = await fetch("/api/verification/client-token", { method: "POST" });
+        if (!response.ok) throw new Error("Unable to start verification");
+        return (await response.json()).clientToken;
+      }}
+      onComplete={onClose}
+      onCancel={onClose}
+    />
+  );
+}
+```
+
+`@deepidv/react` supports React 17 and later. The component opens a modal; `useDeepIDV(options)` is available when you want imperative `open()` and `close()` controls.
+
+## SDK events
+
+Events contain session/UI progress only. They do not contain applicant data or a verification verdict.
+
+| Event | Meaning | Use |
+|---|---|---|
+| `ready` | Session loaded and first screen shown | Enable the verification dialog controls |
+| `started` | Applicant advanced into the workflow | Update UI progress |
+| `step` | Applicant entered a step; includes public step ID and index/count | Show progress, not a decision |
+| `handoff.started` | QR/link phone handoff was shown | Tell the applicant to continue on their phone |
+| `handoff.claimed` | Phone claimed the handoff | Update the desktop waiting view |
+| `handoff.completed` | Phone finished and desktop observed completion | Refresh UI state |
+| `handoff.expired` | Handoff expired before being claimed | Offer a new handoff |
+| `completed` | Flow reached a terminal UI state | Show a submitted/retry message; check the server for outcome |
+| `cancelled` | Applicant or host closed the flow | Offer resume or explain that the session remains resumable until expiry |
+| `error` | SDK or frame reported an error code | Show a safe message and offer recovery when appropriate |
+
+**UI hints only: decide on webhooks or `GET /v1/sessions/{id}` from your backend.** Do not grant access or approve a transaction from an SDK event.
+
+## Phone handoff
+
+The SDK can show a QR code or copyable link so an applicant can continue on a phone. The handoff is available from the embedded flow; your site does not need to create a second hosted session. Keep the desktop open to show the handoff status. The client token and handoff code are short-lived credentials: do not log, store, or put them in analytics. A handoff link is not a substitute for checking the final server-side session result.
+
+## Supported steps
+
+Step IDs below are public workflow IDs. Every step in the workflow must be supported for the embedded flow to start. A workflow containing an unsupported step is rejected during session creation with `422 EMBED_UNSUPPORTED_STEPS`; the response lists each unsupported step and reason.
+
+| Workflow step ID | Service | Embed v1 |
+|---|---|---|
+| `id-verification` | ID verification | Yes |
+| `face-liveness` | Face liveness | Yes |
+| `face-liveness-consent-settings` | Face liveness consent settings | Yes |
+| `face-photo` | Face photo | Yes |
+| `age-estimation` | Age estimation | Yes |
+| `deepfake-detection` | Deepfake detection | Yes; microphone permission required |
+| `document-liveness` | Document liveness | Yes |
+| `injection-detection` | Injection detection | Yes |
+| `consent` | Consent | Yes |
+| `personal-details` | Personal details | Yes |
+| `info-form` | Information form | Yes |
+| `custom-form` | Custom form | Yes |
+| `custom-prompt` | Custom prompt | Yes |
+| `document-upload` | Document upload | Yes |
+| `workflow-overview`, `upload-complete` | Workflow screens | Yes |
+| `master-verification` | Master verification | Yes only when all configured substeps are supported |
+| `pep-sanctions`, `adverse-media` | PEP and sanctions; adverse media | Yes |
+| `vpn-check`, `ip-geo-check`, `vpn-detection`, `ip-jurisdiction` | Network and jurisdiction checks | Yes |
+| `phone-trust-check` | Phone trust check | Yes only when SMS is disabled |
+| `carrier-age-gate`, `phone-ownership-match` | Carrier checks | Yes |
+| `white-label` | White-label configuration | Yes |
+| `passport-nfc-scanner`, `nfc-verification` | NFC passport verification | No; requires native NFC support |
+| `e-signature` | Electronic signature | No; not supported in embed v1 |
+| `bank-statement-upload`, `ai-bank-statement-analysis` | Bank statement services | No; not supported in embed v1 |
+| `deep-age` | DeepAge | No; separate hosted flow |
+| `crypto-wallet-screening`, `credit-check`, `proofcall`, `kyb` | Other verification services | No; not supported in embed v1 |
+| `background-check`, `criminal-background-check`, `vulnerable-sector-check`, `financial-crime-check`, `education-confirmation` | Background checks | No; not supported in embed v1 |
+| `anti-cheat`, `title-search`, `address-verification` | Other checks | No; not supported in embed v1 |
+| `phone-verification` | SMS phone verification | No; SMS is not supported in embed v1 |
+| `document-verification`, `document-authentication` | Builder-only document steps | No; use the supported document steps above |
+| Any unlisted ID | Unknown workflow step | No; unsupported IDs fail closed |
+
+## Content Security Policy
+
+Your page's `frame-src` must allow the embed origin:
+
+```http
+Content-Security-Policy: default-src 'self'; frame-src https://embed.deepidv.com
+```
+
+Add only origins your app requires. A missing `frame-src` permission commonly appears as an SDK frame-load timeout.
+
+## Camera and microphone permissions
+
+The SDK creates the iframe and sets `allow="camera; microphone; fullscreen; accelerometer; gyroscope; clipboard-write"` and `referrerpolicy="strict-origin-when-cross-origin"`. Do not add a restrictive `sandbox` attribute. Your page's `Permissions-Policy` must allow the embed origin. For example:
+
+```http
+Permissions-Policy: camera=(self "https://embed.deepidv.com"), microphone=(self "https://embed.deepidv.com")
+```
+
+The top-level page's `Permissions-Policy` must not deny these features. For example, `camera=()` blocks capture even when the iframe has an `allow` attribute. Grant only the origins that need access, and make sure the host browser and device also allow the camera/microphone.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| Frame does not open or times out | Allow `https://embed.deepidv.com` in the host `frame-src` policy. Confirm the page origin is configured in Embed settings. |
+| `origin_not_allowed` or create returns `EMBED_ORIGIN_NOT_CONFIGURED` | Compare the full browser origin (scheme, hostname, and port) with the configured origin. Paths are not part of an origin. |
+| Camera is blocked | Check the top-level `Permissions-Policy`, the iframe `allow` permissions, browser permissions, and device camera access. |
+| Microphone is blocked | Check those same permissions for microphone; deepfake detection requires it. |
+| Browser blocks storage or cookies in the frame | Check the browser's third-party storage settings and any host policy that blocks the frame's storage. Test with the browser's supported storage behavior. |
+| Flow cannot resume | Fetch a fresh client token from your server. Tokens are single-use and expire after 15 minutes. |
+| `422 EMBED_UNSUPPORTED_STEPS` | Remove or replace the listed unsupported workflow steps, then create a new embed session. |
+| Session is complete but the client is unsure of the decision | Read the session from your backend or process its webhook. SDK events are not authoritative. |
+| Phone handoff does not resume on desktop | Keep the original desktop flow open and check whether the handoff expired. Create a new handoff from the flow if needed. |
+
+## Security model
+
+- Keep the API key on your server. Authenticate the user before creating a session or returning a token, and authorize access to that user's session on every request.
+- Client tokens are single-use, expire after 15 minutes, and are bound to a session and allowed origin. Re-mint them on the server when the user resumes.
+- The SDK validates the frame origin, source window, protocol version, and a per-instance nonce. Never send the token in a URL, log, analytics event, or referrer.
+- Browser events do not contain a verdict. Use server-side webhooks or `GET /v1/sessions/{id}` to make decisions.
+- Configure only trusted HTTPS origins and avoid exposing the token to other users of your site.
+
+For API fields and error codes, see [Create embedded session](/api-reference/sessions/create-embedded-session) and [Create client token](/api-reference/sessions/create-client-token).
