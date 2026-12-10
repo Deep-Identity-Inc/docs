@@ -3,6 +3,8 @@ title: Results
 description: Every field in an Image Authenticity scan, its statuses and errors, the forensics.v1 result, and what to do with it
 ---
 
+import ProcessingTimeLimit from "/snippets/image-authenticity/processing-time-limit.mdx";
+
 import RegionCoordinates from "/snippets/image-authenticity/region-coordinates.mdx";
 
 > Every Image Authenticity endpoint returns the same scan object. When a scan is `COMPLETE`, its `result` field holds a `forensics.v1` result. This page describes every field, when it is `null`, and how to use it.
@@ -76,15 +78,15 @@ Fields always appear, in this order. A field that has no value is `null` (or `{}
 </ResponseField>
 
 <ResponseField name="external_id" type="string | null">
-  Your own reference, 1–128 characters, as you sent it at create. `null` if you didn't send one. Use your claim or case number: you can [list scans](/api-reference/image-authenticity/endpoints/list-scans) by `external_id`, and it is how you find a scan after an interrupted request (see [Idempotency](/api-reference/image-authenticity/errors#idempotency)). In the sandbox it can carry a [fixture hint](/api-reference/image-authenticity/sandbox#fixture-hints). Example: `"CLM-2026-0001"`.
+  Your own reference, 1–128 characters, as you sent it at create. `null` if you didn't send one, and always `null` once the scan is `DELETED` (erased). Use your claim or case number: you can [list scans](/api-reference/image-authenticity/endpoints/list-scans) by `external_id`, and it is how you find a scan after an interrupted request (see [Idempotency](/api-reference/image-authenticity/errors#idempotency)). In the sandbox it can carry a [fixture hint](/api-reference/image-authenticity/sandbox#fixture-hints). Example: `"CLM-2026-0001"`.
 </ResponseField>
 
 <ResponseField name="metadata" type="object">
-  Up to 20 string key-value pairs that you set at create. Keys are 1–40 characters and values up to 500. `{}` when you sent none. It is echoed on every read and in webhooks, but you can't filter by it. Use it for routing context such as a policy number or team. Don't put personal data in it. Example: `{ "policy": "HO-48213" }`.
+  Up to 20 string key-value pairs that you set at create. Keys are 1–40 characters and values up to 500. `{}` when you sent none, and always `{}` once the scan is `DELETED` (erased). It is echoed on every read and in webhooks, but you can't filter by it. Use it for routing context such as a policy number or team. Don't put personal data in it. Example: `{ "policy": "HO-48213" }`.
 </ResponseField>
 
 <ResponseField name="file" type="object">
-  What deepidv knows about the uploaded file. Each field is `null` until known.
+  What deepidv knows about the uploaded file. Each field is `null` until known, and every field is `null` once the scan is `DELETED` (erased).
 
   <Expandable title="properties">
     <ResponseField name="filename" type="string | null">
@@ -97,13 +99,13 @@ Fields always appear, in this order. A field that has no value is `null` (or `{}
       The file size in bytes: the `size_bytes` you declared for an upload (checked against the uploaded file at submit), or the decoded size of a base64 image. Example: `481230`.
     </ResponseField>
     <ResponseField name="sha256" type="string | null">
-      Hex SHA-256 of the file bytes. It is set when analysis finishes on a live scan. It is `null` in create and submit responses, while the scan is processing, always in the sandbox, after the scan is deleted, and can be `null` on a failed scan. Use it to spot the same file sent in several scans; each scan is charged.
+      Hex SHA-256 of the file bytes. It is set when analysis finishes on a live scan. It is `null` in create and submit responses, while the scan is processing, always in the sandbox, after the scan is deleted (erased), and can be `null` on a failed scan. Use it to spot the same file sent in several scans; each scan is charged.
     </ResponseField>
   </Expandable>
 </ResponseField>
 
 <ResponseField name="result" type="object | null">
-  The analysis, as a [`forensics.v1` result](#the-forensics-v1-result). Set only when `status` is `COMPLETE`; `null` otherwise. Store it with your record: it stays available after the image itself expires.
+  The analysis, as a [`forensics.v1` result](#the-forensics-v1-result). Set only when `status` is `COMPLETE`; `null` otherwise, including after the scan is `DELETED` (erased). Store it with your record: it stays available after the image itself expires, but not after you delete the scan.
 </ResponseField>
 
 <ResponseField name="preview_url" type="string | null">
@@ -145,7 +147,7 @@ Fields always appear, in this order. A field that has no value is `null` (or `{}
 </ResponseField>
 
 <ResponseField name="submitted_at" type="string | null">
-  When the scan was submitted for analysis, which is also when it was charged. For a base64 create it is set in the same request. `null` while `AWAITING_UPLOAD` and for `EXPIRED` scans. The 20-minute processing limit counts from here.
+  When the scan was submitted for analysis, which is also when it was charged. For a base64 create it is set in the same request. `null` while `AWAITING_UPLOAD` and for `EXPIRED` scans. The [processing time limit](/api-reference/image-authenticity/results#processing-time-limit) counts from here.
 </ResponseField>
 
 <ResponseField name="completed_at" type="string | null">
@@ -181,7 +183,7 @@ stateDiagram-v2
     AWAITING_UPLOAD --> EXPIRED: 1 hour, never charged
     PROCESSING --> COMPLETE: completed webhook
     PROCESSING --> FAILED: failed webhook, refunded
-    PROCESSING --> FAILED: 20 minutes, refunded, no webhook
+    PROCESSING --> FAILED: no result in time, failed webhook, refunded
     AWAITING_UPLOAD --> DELETED: DELETE
     COMPLETE --> DELETED: DELETE
     FAILED --> DELETED: DELETE
@@ -195,10 +197,15 @@ stateDiagram-v2
 | `COMPLETE` | Analysis finished. `result` is set. | Store `result`; route the claim. |
 | `FAILED` | Analysis failed. `error` is set. Refunded, except `RESULT_UNAVAILABLE`. | Branch on `error.code`. To retry, create a new scan. |
 | `EXPIRED` | The image was never uploaded or submitted within 1 hour of creation. Never charged. | Create a new scan with a new `Idempotency-Key`. |
-| `DELETED` | You deleted the scan. | Nothing. It stays readable as a record. |
+| `DELETED` | You deleted the scan. Its image, result, `filename`, `external_id` and `metadata` are erased; `id`, timestamps and billing record remain. | Nothing. It stays readable as a tombstone. See [Delete an image scan](/api-reference/image-authenticity/endpoints/delete-scan). |
 
 - With a sandbox key, a scan goes from create or submit straight to `COMPLETE` or `FAILED` in the same response.
-- deepidv sends `authenticity.image.completed` or `authenticity.image.failed` [webhooks](/api-reference/image-authenticity/webhooks) only for live scans, and not for a scan failed after 20 minutes in `PROCESSING`. That scan is failed with `PROCESSING_FAILED`, and refunded, the next time you read it with `GET` or list.
+- deepidv sends `authenticity.image.completed` or `authenticity.image.failed` [webhooks](/api-reference/image-authenticity/webhooks) for live scans only.
+- If a webhook doesn't arrive, poll the scan. See [Poll for the result](/api-reference/image-authenticity/quickstart#poll-for-the-result).
+
+### Processing time limit
+
+<ProcessingTimeLimit />
 
 ## Errors on a failed scan
 

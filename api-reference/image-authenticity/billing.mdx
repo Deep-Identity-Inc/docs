@@ -16,7 +16,7 @@ For Image Authenticity pricing, [contact our sales team](mailto:sales@deepidv.co
 
 ## Refunds
 
-- Every scan that ends `FAILED` is refunded automatically. That includes unreadable or unsupported images (`IMAGE_UNREADABLE`, `UNSUPPORTED_IMAGE`) and scans that are still processing after 20 minutes.
+- Every scan that ends `FAILED` is refunded automatically. That includes unreadable or unsupported images (`IMAGE_UNREADABLE`, `UNSUPPORTED_IMAGE`) and scans that pass the [processing time limit](/api-reference/image-authenticity/results#processing-time-limit) without a result. A refund happens once; a result that arrives after that is discarded, and submitting the same scan again doesn't charge again.
 - The exception is `RESULT_UNAVAILABLE`: the analysis ran, but its result can't be returned. Don't resubmit. Contact support with the scan ID. See [Troubleshooting](/api-reference/image-authenticity/troubleshooting#result_unavailable).
 - Deleting a scan doesn't refund it.
 

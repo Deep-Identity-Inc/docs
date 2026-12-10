@@ -448,7 +448,7 @@ print(scan_result["status"], result.get("verdict"), result.get("risk_score"), (s
 
 </CodeGroup>
 
-A scan still `PROCESSING` 20 minutes after submit is failed and refunded the next time you read it, so a polling loop always ends. A `FAILED` scan has an `error.code` instead of a `result`; see [Errors on a failed scan](/api-reference/image-authenticity/results#errors-on-a-failed-scan).
+A charged scan with no result by the [processing time limit](/api-reference/image-authenticity/results#processing-time-limit) is failed automatically with `PROCESSING_FAILED` and refunded, so a polling loop always ends. A `FAILED` scan has an `error.code` instead of a `result`; see [Errors on a failed scan](/api-reference/image-authenticity/results#errors-on-a-failed-scan).
 
 ## Go-live checklist
 
@@ -458,7 +458,7 @@ A scan still `PROCESSING` 20 minutes after submit is failed and refunded the nex
 - [ ] Every create and batch call sends an `Idempotency-Key`, and retries reuse it.
 - [ ] Uploads forward every header in `upload.headers`.
 - [ ] Your code handles `402 insufficient_balance` (alert an admin) and `429 rate_limited` (wait for `Retry-After`). See [Errors and limits](/api-reference/image-authenticity/errors).
-- [ ] Any scan you haven't heard about 20 minutes after submit is polled.
+- [ ] Any scan you haven't heard about a few minutes after the [processing time limit](/api-reference/image-authenticity/results#processing-time-limit) is polled.
 - [ ] `preview_url` is never stored.
 - [ ] You know your retention period. The default is 365 days; 30, 90 or 730 days are available from support.
 - [ ] If you need more than 30 scans per minute or 1,000 per day, you asked support for higher limits.

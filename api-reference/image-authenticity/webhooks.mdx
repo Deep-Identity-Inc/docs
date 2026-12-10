@@ -3,6 +3,8 @@ title: Webhooks
 description: Receive Image Authenticity results at your endpoint when a scan completes or fails, verify the signature, and test for free
 ---
 
+import ProcessingTimeLimit from "/snippets/image-authenticity/processing-time-limit.mdx";
+
 > deepidv sends a signed webhook when a live Image Authenticity scan finishes, so you don't need to poll. Keep polling as a fallback for scans you haven't heard about.
 
 ## Events
@@ -10,7 +12,7 @@ description: Receive Image Authenticity results at your endpoint when a scan com
 | Event | Trigger |
 |---|---|
 | `authenticity.image.completed` | A scan finished and `result` is available. |
-| `authenticity.image.failed` | A scan failed. The scan is refunded. |
+| `authenticity.image.failed` | A scan failed, including a scan that passed the [processing time limit](/api-reference/image-authenticity/results#processing-time-limit) without a result. The scan is refunded. |
 
 deepidv sends these events only for scans that you create through the API with a **live** key. Sandbox scans never send webhooks. Subscribe in the Admin Console under **Developer Tools > Webhooks**. An organization can register several endpoints, and each endpoint chooses the events it receives.
 
@@ -174,7 +176,6 @@ SECRET = os.environ["DEEPIDV_WEBHOOK_SECRET"]  # whsec_...
 seen = set()  # Use your database in production, so dedupe survives restarts.
 app = Flask(__name__)
 
-
 def verify(raw_body: bytes, header: str, secret: str, tolerance_seconds: int = 300) -> bool:
     if not header:
         return False
@@ -190,7 +191,6 @@ def verify(raw_body: bytes, header: str, secret: str, tolerance_seconds: int = 3
     expected = hmac.new(secret.encode(), f"{t}.".encode() + raw_body, hashlib.sha256).hexdigest()
     return any(hmac.compare_digest(expected, sig) for sig in sigs)
 
-
 def handle(event: dict) -> None:
     scan = event["data"]
     if event["type"] == "authenticity.image.completed":
@@ -199,7 +199,6 @@ def handle(event: dict) -> None:
     elif event["type"] == "authenticity.image.failed":
         # PROCESSING_FAILED, UNSUPPORTED_IMAGE or IMAGE_UNREADABLE. The scan is refunded.
         print("scan failed", scan["id"], scan["error"]["code"])
-
 
 @app.post("/webhooks/deepidv")
 def deepidv_webhook():
@@ -241,4 +240,6 @@ The test event is signed with your endpoint's secret and has the same shape as a
 
 Webhooks can arrive late or not at all, for example while your endpoint is down. If you haven't heard about a scan, [poll it](/api-reference/image-authenticity/quickstart#poll-for-the-result).
 
-A scan that stays in `PROCESSING` for more than 20 minutes is failed with `PROCESSING_FAILED` and refunded the next time you read it with `GET` or list. deepidv doesn't send a webhook for a scan failed this way. Poll any scan you haven't heard about after about 20 minutes.
+<ProcessingTimeLimit />
+
+Poll any scan you haven't heard about a few minutes after that limit, in case your endpoint missed the delivery.

@@ -4,6 +4,36 @@ description: Remove the stored image, preview, and result
 openapi: /assets/openapi-authenticity.yaml DELETE /v1/authenticity/images/{id}
 ---
 
-Deleting a scan removes the image, the preview, and the result. The scan keeps a `DELETED` tombstone with its billing fields, so your records still reconcile. Deleting does not refund the scan.
+<Warning>
+  Deleting a scan permanently erases the image, its preview, the result, and the `filename`, `external_id` and `metadata` you sent with it. It can't be undone. deepidv keeps the scan's billing record (the charge, or the refund). Copies of earlier API responses and webhook deliveries that contained these values stay in our request and delivery logs for up to 1 year, then are deleted; the API never returns them.
+</Warning>
 
-A scan that is still processing returns `409`. Retry when it finishes.
+Use DELETE when you need to remove an image and the data attached to it, for example for an erasure request. Save anything you still need, such as the claim number and the result, in your own system first. Deleting doesn't refund the scan.
+
+After deletion the scan is a tombstone. `GET` and list return it like this:
+
+```json
+{
+  "id": "aimg_0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+  "object": "authenticity.image",
+  "status": "DELETED",
+  "external_id": null,
+  "metadata": {},
+  "file": { "filename": null, "content_type": null, "size_bytes": null, "sha256": null },
+  "result": null,
+  "preview_url": null,
+  "image_expired": true,
+  "error": null,
+  "livemode": true,
+  "created_at": "2026-12-01T10:00:00.000Z",
+  "submitted_at": "2026-12-01T10:02:00.000Z",
+  "completed_at": "2026-12-01T10:02:40.000Z"
+}
+```
+
+- **Erased:** the image and preview, `result`, `external_id`, `metadata`, and every `file` field (`filename`, `content_type`, `size_bytes`, `sha256`).
+- **Kept:** `id`, `object`, `status` (`DELETED`), `livemode`, the `created_at`, `submitted_at` and `completed_at` timestamps, and the charge or refund record for billing and audit.
+- A deleted scan no longer matches a list `external_id` filter. List it by `status=DELETED` or fetch it by `id`.
+- A scan that is `PROCESSING` returns `409 invalid_state`. Retry when it finishes.
+- Deleting a scan that is already deleted returns it again and changes nothing.
+- A `503 temporarily_unavailable` means the image couldn't be removed yet and nothing was erased. Retry shortly.

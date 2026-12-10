@@ -14,7 +14,7 @@ Only scans created through the API are listed. Scans run in the Admin Console ar
 |---|---|
 | `status` | One of `AWAITING_UPLOAD`, `PROCESSING`, `COMPLETE`, `FAILED`, `EXPIRED`, `DELETED`. |
 | `verdict` | One of `AUTHENTIC`, `INCONCLUSIVE`, `EDITED`, `AI_GENERATED`. Only `COMPLETE` scans have a verdict. |
-| `external_id` | Exact match on the `external_id` you sent, up to 128 characters. Use it to find every scan for a claim, or to recover a scan after an interrupted create. |
+| `external_id` | Exact match on the `external_id` you sent, up to 128 characters. Use it to find every scan for a claim, or to recover a scan after an interrupted create. A `DELETED` scan never matches: its `external_id` was erased. |
 | `created_from` | Only scans created at or after this time. |
 | `created_to` | Only scans created at or before this time. |
 | `limit` | Page size, 1–100. Default 25. |

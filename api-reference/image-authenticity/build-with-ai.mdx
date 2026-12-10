@@ -45,7 +45,7 @@ Before you ship what the agent built, confirm that:
 - Every create and batch call sends an `Idempotency-Key`, and retries reuse it.
 - Uploads forward every header in `upload.headers`. None are hard-coded.
 - Webhook signatures are verified on the raw body before parsing.
-- Scans with no webhook after about 20 minutes are polled.
+- Scans with no webhook a few minutes after the [processing time limit](/api-reference/image-authenticity/results#processing-time-limit) are polled.
 - `preview_url` is never stored.
 - Region boxes line up on a portrait photo and on a landscape photo.
 - All sandbox fixture tests pass.

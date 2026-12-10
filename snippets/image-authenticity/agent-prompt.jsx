@@ -35,14 +35,15 @@ SUBMITTING AN IMAGE
 - Send an Idempotency-Key header on every create and batch call: a new UUID for each new scan or batch, and the same key and body when retrying that request. This prevents duplicate scans and double charges. Keys are remembered for 24 hours. A replayed response has the header Idempotent-Replayed: true and shows the scans as they are now.
 
 GETTING RESULTS
-- Status moves AWAITING_UPLOAD -> PROCESSING -> COMPLETE or FAILED. EXPIRED means the image was never uploaded or submitted within 1 hour. DELETED means the scan was deleted.
+- Status moves AWAITING_UPLOAD -> PROCESSING -> COMPLETE or FAILED. EXPIRED means the image was never uploaded or submitted within 1 hour. DELETED means the scan was deleted: its image, result, filename, external_id and metadata are erased, so keep anything you need (claim number, result) in your own database before deleting.
 - Use webhooks in production. Add an endpoint subscribed to authenticity.image.completed and authenticity.image.failed.
   - Verify the deepidv-webhook-signature header (t=<unix seconds>,v1=<hex>) against the raw request body before parsing JSON: HMAC-SHA256 over "<t>.<raw body>" with the full signing secret from DEEPIDV_WEBHOOK_SECRET (it starts with whsec_), constant-time compare, accept any matching v1, and reject timestamps more than 5 minutes from now.
   - Return 2xx within 10 seconds, process asynchronously, and ignore event ids you've already handled (the id is also in the deepidv-event-id header).
   - The event's data is the scan object, with preview_url set to null.
   - Webhooks are sent only for scans created with a live key. Sandbox scans never send them.
 - Also implement polling as a fallback: GET /v1/authenticity/images/{id} every 3 seconds, backing off to 15 seconds, until the status is COMPLETE, FAILED, EXPIRED or DELETED.
-  - Use polling when you have no webhook for a scan. A scan stuck in PROCESSING for more than 20 minutes is failed and refunded without a webhook, so poll any scan you haven't heard about after about 20 minutes.
+  - A charged scan with no result by the processing time limit (see "Processing time limit" in results.md) is failed automatically with PROCESSING_FAILED, refunded, and sent as an authenticity.image.failed webhook. A result that arrives later is discarded. Submitting that scan again charges nothing and returns it FAILED; to retry, create a new scan.
+  - Poll any scan you haven't heard about a few minutes after that limit, in case your endpoint missed the webhook.
 - Store the result JSON and the scan id with the claim. Never store preview_url: it expires after 15 minutes and is null in webhooks and in create and submit responses. Call GET for a fresh one when you show the image.
 
 SHOWING THE RESULT
@@ -75,6 +76,7 @@ ERRORS AND RETRIES
   - Any other 409 invalid_state, or 422 upload_missing / upload_size_mismatch: GET the scan. If it is EXPIRED, create a new scan with a new Idempotency-Key. Otherwise redo the upload or move on.
 - Default limits are 30 scans per minute and 1,000 per day per organization, in fixed windows (the minute resets on the minute, the day at 00:00 UTC). A batch of 10 counts as 10.
 - Every FAILED scan is refunded automatically, except RESULT_UNAVAILABLE. To retry, create a new scan.
+- DELETE /v1/authenticity/images/{id} permanently erases the image, result, filename, external_id and metadata; it can't be undone and doesn't refund. A deleted scan returns 200 with status DELETED and null fields, and no longer matches an external_id list filter. A PROCESSING scan returns 409.
 
 SANDBOX FIRST
 - Build and test with a sandbox key in DEEPIDV_API_KEY. Sandbox scans are free, complete immediately with sample results, and use separate rate-limit counters.
@@ -94,7 +96,7 @@ BEFORE YOU FINISH, CONFIRM
 - Every create and batch call sends an Idempotency-Key, and retries reuse it.
 - Uploads forward every header in upload.headers; none are hard-coded.
 - Webhook signatures are verified on the raw body before parsing.
-- Scans with no webhook after about 20 minutes are polled.
+- Scans with no webhook a few minutes after the processing time limit are polled.
 - preview_url is never stored.
 - Region boxes line up on a portrait photo and on a landscape photo.
 - All sandbox fixture tests pass.

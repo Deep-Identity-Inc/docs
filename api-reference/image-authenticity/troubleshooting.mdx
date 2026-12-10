@@ -3,6 +3,8 @@ title: Troubleshooting
 description: Symptom, likely cause and fix for every Image Authenticity error, upload problem, webhook signature failure and stuck scan
 ---
 
+import ProcessingTimeLimit from "/snippets/image-authenticity/processing-time-limit.mdx";
+
 > Find the symptom, check the likely cause, apply the fix. Each entry quotes the exact status, `code` and fields the API returns, so you (or your AI agent) can match it against a real response.
 
 Before you change code, capture three things from the failing response: the HTTP status, the body's `code` (and any extra fields such as `reason`, `index`, `limit`, `detected_content_type`, `expected`, `actual`), and the scan `id` if there is one. Never paste your API key, upload URLs, `preview_url` values or image data into tickets or logs.
@@ -193,7 +195,9 @@ On a create replay, `404` with `"The image created with this idempotency key no 
 
 **Likely causes:** Analysis is still running, or your webhook endpoint missed the delivery.
 
-**Fix:** Poll `GET /v1/authenticity/images/{id}`. A scan still `PROCESSING` 20 minutes after `submitted_at` is failed with `PROCESSING_FAILED` and refunded when you read it. No webhook is sent for that.
+**Fix:** Wait, or poll `GET /v1/authenticity/images/{id}`.
+
+<ProcessingTimeLimit />
 
 ### Scan stuck in AWAITING_UPLOAD
 
@@ -207,7 +211,7 @@ The HTTP call succeeded, but the scan has `status: "FAILED"` and an `error.code`
 
 | `error.code` | Cause | Fix |
 |---|---|---|
-| `PROCESSING_FAILED` | The analysis couldn't finish, or it ran for more than 20 minutes. Refunded. | Create a new scan with the same image. If it fails again, contact support with both scan IDs. |
+| `PROCESSING_FAILED` | The analysis couldn't finish, or produced no result within the [processing time limit](/api-reference/image-authenticity/results#processing-time-limit). Refunded. | Create a new scan with the same image. If it fails again, contact support with both scan IDs. |
 | `UNSUPPORTED_IMAGE` | The format or content can't be analyzed. Refunded. | Convert to JPEG or PNG and create a new scan. |
 | `IMAGE_UNREADABLE` | The file is damaged or truncated. Refunded. | Re-export the original and create a new scan. |
 | `RESULT_UNAVAILABLE` | See below. Not refunded. | Don't resubmit. Contact support. |
@@ -227,6 +231,7 @@ The HTTP call succeeded, but the scan has `status: "FAILED"` and an `error.code`
 | `result` | The scan isn't `COMPLETE`. |
 | `error` | The scan isn't `FAILED`. |
 | `file.sha256` | Set only when a live scan finishes. Always `null` in sandbox, in create and submit responses, and after delete. |
+| `external_id`, `metadata`, `file.*`, `result` on a `DELETED` scan | Erased by [DELETE](/api-reference/image-authenticity/endpoints/delete-scan). They can't be recovered. |
 | `external_id` | You didn't send one. |
 | `submitted_at` | The scan hasn't been submitted, or it expired. |
 | `completed_at` | The scan isn't `COMPLETE` or `FAILED` yet. |
@@ -260,9 +265,15 @@ The HTTP call succeeded, but the scan has `status: "FAILED"` and an `error.code`
 - The scans were created with a sandbox key. Sandbox never sends webhooks.
 - The endpoint isn't subscribed to `authenticity.image.completed` and `authenticity.image.failed`.
 - Your endpoint returned a `3xx` or a `4xx` other than `429`. Those aren't retried.
-- The scan was failed after 20 minutes in `PROCESSING`. No webhook is sent for that.
+- Your endpoint was down or slow for every retry. Poll scans you haven't heard about.
 
 **Fix:** Check the endpoint's subscribed events under **Developer Tools > Webhooks**, send a test event, and keep [polling](/api-reference/image-authenticity/quickstart#poll-for-the-result) as a fallback.
+
+### external_id search doesn't find a scan
+
+**Likely causes:** The scan was deleted (a `DELETED` scan's `external_id` is erased, so it never matches), it was created with the other key mode (live or sandbox), it was run in the Admin Console, or the value differs (the match is exact).
+
+**Fix:** Fetch the scan by `id` if you have it. Deleted data can't be recovered.
 
 ### Duplicate webhooks
 
