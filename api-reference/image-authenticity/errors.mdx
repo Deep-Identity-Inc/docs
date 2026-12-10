@@ -1,28 +1,49 @@
 ---
 title: Errors and limits
-description: Error codes, rate limits, idempotency, file limits and retention for Image Authenticity
+description: Error codes, extra error fields, request limits, rate limits, idempotency and retention for Image Authenticity
 ---
 
-Image Authenticity errors have the shape `{ "error": "message", "code": "error_code" }`. Branch on `code`, not on `error`: the message text can change. The exception is authentication errors, which can have no `code`: branch on the status for those. Some errors add fields, such as `index` for a batch item, `reason` for `invalid_state`, and `limit` and `retry_after` for `429`.
+> Every Image Authenticity error has an HTTP status and a stable `code`. Branch on the code, retry only what is safe to retry, and reuse your `Idempotency-Key` when you do.
+
+For step-by-step fixes by symptom, see [Troubleshooting](/api-reference/image-authenticity/troubleshooting).
+
+## Error shape
+
+```json
+{ "error": "size_bytes must be at least 1", "code": "invalid_request", "param": "size_bytes" }
+```
+
+Branch on `code`, and for a `400` also on `param`. Never branch on `error`: the message text can change. It is written for logs and names the same field as `param`. The exception is authentication errors, which can have no `code`: branch on the HTTP status for those. Some errors add fields:
+
+| Field | Type | Sent with | Meaning |
+|---|---|---|---|
+| `param` | string | `400 invalid_request` | The input that is wrong: a body field as a path (`size_bytes`, `metadata.claim_type`, `items[2].content_type`), a query parameter (`created_from`, `cursor`) or the `Idempotency-Key` header. Absent only when the problem isn't one input, such as a body that isn't valid JSON or isn't a JSON object. Use it to highlight the field or fix the request. |
+| `index` | integer | `400`, `413` or `415` on a batch | Zero-based position of the first bad item in `items`. Nothing in the batch was created. |
+| `reason` | string | `409 invalid_state` from an idempotent create | `idempotency_key_reused` or `idempotency_key_in_progress`. Absent for other `409`s. |
+| `limit` | string | `429 rate_limited` | Which limit was hit: `per_minute` or `per_day`. |
+| `retry_after` | integer | `429 rate_limited` | Seconds to wait. Same value as the `Retry-After` header. |
+| `detected_content_type` | string \| null | `415 unsupported_media_type` from submit or a base64 create | The image type deepidv detected in the bytes, such as `image/png`. `null` when the bytes aren't a supported image. |
+| `expected` | integer | `422 upload_size_mismatch` | The `size_bytes` you declared. |
+| `actual` | integer | `422 upload_size_mismatch` | The size of the file you uploaded. |
 
 ## Error codes
 
 | HTTP status | `code` | Meaning and next step |
 |---|---|---|
-| `400` | `invalid_request` | The request is malformed. Fix it and retry. For a batch, `index` names the first bad item and nothing is created. |
+| `400` | `invalid_request` | The request is malformed: invalid JSON, a missing or unknown field, a value outside the [request limits](#request-limits), a bad `Idempotency-Key`, query parameter or `cursor`. `param` names the input, and `error` says what is wrong with it, such as `"items[1].content_type is required"`. Fix it; don't retry unchanged. For a batch, `index` names the first bad item and nothing is created. |
 | `401` | none, or `unauthorized` | The body is usually `{"error": "Invalid API key."}` with no `code`. The gateway accepted the key but the service didn't recognize it, for example just after you revoked it. This is rare. Check the key. |
-| `402` | `insufficient_balance` | Your balance is below the [price](/api-reference/image-authenticity/pricing). Nothing is created or charged. Top up and retry. |
+| `402` | `insufficient_balance` | Your balance is too low to start the scan. Nothing is charged. With a base64 `image`, no scan is created. From submit, the scan stays `AWAITING_UPLOAD`: top up and call submit again within 1 hour of creating it. See [Billing](/api-reference/image-authenticity/billing#insufficient-balance). |
 | `403` | `authenticity_not_enabled` | Image Authenticity isn't enabled for your organization. Contact support. |
 | `403` | `LIVE_API_ACCESS_REQUIRED` | Your organization doesn't have live API access. Use a sandbox key or contact support. |
-| `404` | `not_found` | No scan with this ID exists for this key. A sandbox key can't see live scans, and a live key can't see sandbox scans. |
-| `409` | `invalid_state` | The scan can't take this action in its current status. `reason` explains why when set. See below. |
-| `413` | `file_too_large` | The file is over 20 MB, an inline image is over 7 MB decoded, or the request body is over 10 MB. Use the upload flow. |
-| `415` | `unsupported_media_type` | The type isn't in the [accepted list](#file-limits), or the uploaded bytes don't match the declared type. |
-| `422` | `upload_missing` | You submitted before uploading the file. Upload it to the URL, then submit. |
-| `422` | `upload_size_mismatch` | The uploaded length differs from `size_bytes`. Correct `size_bytes` or upload the right file. |
-| `429` | `rate_limited` | You hit a [rate limit](#rate-limits). Wait for `Retry-After` seconds. |
-| `500` | `internal_error` | Something failed on our side. Retry with backoff, then contact support with the time of the request. |
-| `503` | `temporarily_unavailable` | The service can't take the request right now. Retry with backoff. |
+| `404` | `not_found` | No scan with this ID exists for this key, or the ID is malformed. A sandbox key can't see live scans, and a live key can't see sandbox scans. Scans run in the Admin Console aren't visible to the API. |
+| `409` | `invalid_state` | The scan can't take this action in its current status, or an `Idempotency-Key` conflict. `reason` explains a key conflict. See below. |
+| `413` | `file_too_large` | The file is over 20 MB, a base64 image is over 7 MB decoded, or the request body is over 10 MB. Use the upload flow. |
+| `415` | `unsupported_media_type` | The type isn't in the [accepted list](#request-limits), or the uploaded bytes aren't the declared type. `detected_content_type` says what deepidv found. |
+| `422` | `upload_missing` | You submitted before the file reached storage. Upload it to the URL, then submit. |
+| `422` | `upload_size_mismatch` | The uploaded length differs from `size_bytes`. `expected` and `actual` give both sizes. |
+| `429` | `rate_limited` | You hit a [rate limit](#rate-limits). Wait `Retry-After` seconds. |
+| `500` | `internal_error` | Something failed on our side. Retry with backoff and the same `Idempotency-Key`, then contact support with the time of the request. |
+| `503` | `temporarily_unavailable` | The service can't take the request right now. Retry with backoff and the same `Idempotency-Key`. |
 
 `invalid_state` returns `409` in these cases:
 
@@ -31,21 +52,108 @@ Image Authenticity errors have the shape `{ "error": "message", "code": "error_c
 - You reuse an `Idempotency-Key` with a different request (`reason: "idempotency_key_reused"`). See [Idempotency](#idempotency).
 - You send a request while another with the same key is still running (`reason: "idempotency_key_in_progress"`). Wait and retry the same request. See [Idempotency](#idempotency) if it keeps happening.
 
+A scan that ends `FAILED` is not an HTTP error: the request succeeded and the scan carries `error.code`. See [Errors on a failed scan](/api-reference/image-authenticity/results#errors-on-a-failed-scan).
+
 ### Authentication errors
 
 A response of `{"message": "Forbidden"}` with status `403` comes from the gateway and means the `x-api-key` header is missing or invalid. The service can also return a `403` with only an `error` message and no `code` for a missing or invalid key. Treat a `403` without a `code` as an authentication failure. See [Authentication](/authentication). The `403` responses with a `code` in the table come from the service.
 
-### Retry guidance
+## Retries
 
-Retry network errors, `429` (after `Retry-After`), `500` and `503` with exponential backoff and jitter. Use the same `Idempotency-Key` on each retry. Don't retry any other `4xx` response unchanged: fix the request first.
+Retry network errors, `429` (after `Retry-After`), `500` and `503` with exponential backoff and jitter. Send the same `Idempotency-Key` and body on each retry, so a request that did succeed isn't created or charged twice. Don't retry any other `4xx` response unchanged: fix the request first.
+
+<CodeGroup>
+
+```javascript Node.js
+// Retries a deepidv call safely. Build the request once (including its Idempotency-Key) and pass it in.
+const RETRYABLE = new Set([429, 500, 503]);
+
+export async function withRetry(url, init, { attempts = 5, baseMs = 500, maxMs = 20000 } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    let res;
+    try {
+      res = await fetch(url, init); // same headers and body every time
+    } catch (err) {
+      if (attempt >= attempts) throw err; // network error: retry
+    }
+    if (res && !RETRYABLE.has(res.status)) return res; // success or a 4xx to fix
+    if (attempt >= attempts) return res;
+    const retryAfter = Number(res?.headers.get("retry-after"));
+    const backoff = Math.min(maxMs, baseMs * 2 ** (attempt - 1));
+    const wait = retryAfter > 0 ? retryAfter * 1000 : backoff / 2 + Math.random() * (backoff / 2);
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+}
+
+// const res = await withRetry("https://api.deepidv.com/v1/authenticity/images", {
+//   method: "POST",
+//   headers: { "x-api-key": process.env.DEEPIDV_API_KEY, "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
+//   body: JSON.stringify({ filename, content_type, size_bytes, external_id }),
+// });
+```
+
+```python Python
+# Retries a deepidv call safely. Build the request once (including its Idempotency-Key) and pass it in.
+import random, time
+import requests
+
+RETRYABLE = {429, 500, 503}
+
+def with_retry(method, url, attempts=5, base=0.5, cap=20, **kwargs):
+    for attempt in range(1, attempts + 1):
+        try:
+            res = requests.request(method, url, timeout=30, **kwargs)  # same headers and body every time
+        except requests.ConnectionError:
+            if attempt == attempts:
+                raise
+            res = None
+        if res is not None and res.status_code not in RETRYABLE:
+            return res  # success or a 4xx to fix
+        if attempt == attempts:
+            return res
+        retry_after = res.headers.get("Retry-After") if res is not None else None
+        backoff = min(cap, base * 2 ** (attempt - 1))
+        time.sleep(int(retry_after) if retry_after and retry_after.isdigit() else backoff / 2 + random.random() * backoff / 2)
+
+# res = with_retry("POST", "https://api.deepidv.com/v1/authenticity/images",
+#                  headers={"x-api-key": key, "Idempotency-Key": str(uuid.uuid4())}, json=body)
+```
+
+</CodeGroup>
+
+A `per_day` limit can return a `Retry-After` of many hours. Don't sleep through it in a request handler: queue the work instead.
+
+## Request limits
+
+| Field or input | Rule | Error when broken |
+|---|---|---|
+| `image` | Base64 of the file bytes, or a data URL (`data:image/…;base64,…`). Up to 7 MB (7,340,032 bytes) decoded. Can't be combined with `content_type` or `size_bytes`. | `400`; `413 file_too_large`; `415` if the bytes aren't a supported image |
+| `filename` | 1–255 characters, no control characters. Required for the upload form. | `400` |
+| `content_type` | One of `image/jpeg`, `image/png`, `image/webp`, `image/heic`, `image/heif`, `image/avif`, `image/tiff`, `image/bmp`, `image/gif`. Not case-sensitive. HEIC and HEIF count as the same type. Upload form only. | `415 unsupported_media_type` |
+| `size_bytes` | A whole number from 1 to 20,971,520 (20 MB). Upload form only. Must equal the uploaded length. | `400`; `413 file_too_large`; `422 upload_size_mismatch` at submit |
+| `external_id` | 1–128 characters. | `400` |
+| `metadata` | Up to 20 keys. Keys 1–40 characters; values are strings up to 500 characters. | `400` |
+| Unknown fields | Rejected. | `400` |
+| Batch `items` | 1–10 upload-form items. Base64 items aren't accepted. | `400` with `index` and `param` such as `items[2].size_bytes` |
+| Request body | Up to 10 MB of JSON. | `413 file_too_large` |
+| `Idempotency-Key` | 1–128 printable ASCII characters, no spaces. | `400` |
+| List `limit` | 1–100. Default 25. | `400` |
+| List `created_from`, `created_to` | A date (`2026-12-01`, a whole UTC day) or an RFC 3339 timestamp with `Z` or an offset. Inclusive. `created_from` must not be later than `created_to`. See [List image scans](/api-reference/image-authenticity/endpoints/list-scans). | `400` with `param` |
+
+- deepidv detects the file type from the bytes at submit (or at create for base64). A GIF is analyzed on its first frame.
+- The upload URL works for 15 minutes. A scan that isn't submitted within 1 hour of creation expires.
+- The API accepts images only: no PDF, video or audio, and it doesn't fetch image URLs.
 
 ## Rate limits
 
 By default each organization can create 30 scans per minute and 1,000 scans per day. Both limits count scans created, so a batch of 10 counts as 10. A request that would go over either limit creates nothing.
 
-Sandbox keys and live keys have separate counters, so testing never uses your live quota.
+- The windows are fixed, not rolling. The per-minute count resets at the start of each minute, and the per-day count at 00:00 UTC.
+- A scan uses its slot as soon as the request passes validation, even if the request then fails, for example with `402` or `503`.
+- Submit, `GET`, list and `DELETE` don't count. Idempotent replays don't count.
+- Sandbox keys and live keys have separate counters, so testing never uses your live quota.
 
-A `429` has `code: "rate_limited"`, a `Retry-After` header in seconds, and `retry_after` and `limit` (`per_minute` or `per_day`) in the body.
+A `429` has `code: "rate_limited"`, a `Retry-After` header in seconds, and `retry_after` and `limit` (`per_minute` or `per_day`) in the body. For `per_day`, `retry_after` can be up to 86,400 seconds.
 
 ```json
 { "error": "Too many images; retry later", "code": "rate_limited", "retry_after": 12, "limit": "per_minute" }
@@ -53,46 +161,30 @@ A `429` has `code: "rate_limited"`, a `Retry-After` header in seconds, and `retr
 
 Higher limits are available on request. Contact support.
 
-A `415 unsupported_media_type` from submit or an inline create includes `detected_content_type`, the type deepidv found in the uploaded bytes.
-
 ## Idempotency
 
 Send an `Idempotency-Key` header on create and batch requests. Use one UUID for each new scan or batch, and reuse it only to retry the same request with the same body. The key is 1–128 printable ASCII characters without spaces.
 
-- A retry with the same key and body returns the original scans with the same status code, and the response has `Idempotent-Replayed: true`. Scans still waiting for an upload get a new upload URL.
+- A retry with the same key and body returns the same scans with the same status code, and the response has `Idempotent-Replayed: true`. The scans are shown as they are **now**, not as they were: a scan may already be `COMPLETE`. `preview_url` is `null` in a replay.
+- Scans in a replay that are still waiting for an upload get a fresh upload URL. This is the only way to get a new upload URL for an existing scan. Without the key, create a new scan instead.
 - The same key with a different body returns `409 invalid_state` with `reason: "idempotency_key_reused"`. Start a new attempt with a new key.
 - The same key while the first request is still running returns `409 invalid_state` with `reason: "idempotency_key_in_progress"`. Retry the same request a few times with backoff, for up to about a minute.
-- A key is remembered for 24 hours, separately for live and sandbox keys.
+- A key is remembered for 24 hours. Keys are scoped to your organization, to live or sandbox, and to the endpoint: the same key on create and on batch are two different keys.
 - A replay doesn't charge again and doesn't count against your rate limits.
-- A replay of a scan you have since deleted returns `201` with the scan in `DELETED` status.
+- A replay of a scan you have since deleted returns `201` with the scan in `DELETED` status and its data erased.
 
 If a keyed request is interrupted on our side before it finishes, its key can keep returning `idempotency_key_in_progress` until the key expires, up to 24 hours later. deepidv does this on purpose, so an unknown outcome is never charged twice. If retries with backoff keep getting `idempotency_key_in_progress`, don't wait out the 24 hours:
 
-1. List your scans with the `external_id` you sent (`GET /v1/authenticity/images?external_id=…`).
+1. List your scans with the `external_id` you sent (`GET /v1/authenticity/images?external_id=…`). Deleted scans don't match.
 2. If a scan from this attempt exists, use it. Don't create another.
 3. If none exists, nothing was created or charged. Send the request again with a new `Idempotency-Key`.
 
 Submit doesn't need a key. Submitting a scan that is already submitted returns it unchanged and charges nothing.
-
-## File limits
-
-| Limit | Value |
-|---|---|
-| Accepted types | JPEG, PNG, WEBP, HEIC/HEIF, AVIF, TIFF, BMP, GIF (first frame) |
-| Upload | 20 MB (`413 file_too_large`) |
-| Inline base64 image | 7 MB decoded (`413 file_too_large`) |
-| Batch | 10 images, upload form only |
-
-- deepidv detects the file type from the bytes at submit. An unsupported or mismatched file returns `415 unsupported_media_type`.
-- `size_bytes` must match the uploaded length, or submit returns `422 upload_size_mismatch`.
-- Submitting before you upload returns `422 upload_missing`.
-- Submitting a scan in the wrong status returns `409 invalid_state`.
-- A batch with several inline images can exceed the gateway's 10 MB request limit, so the batch endpoint takes upload-form items only.
 
 ## Retention
 
 - deepidv keeps images for 365 days by default. 30, 90 or 730 days are available on request.
 - Results stay after the image expires. The scan then has `image_expired: true` and `preview_url: null`.
 - A scan you create but never upload or submit expires after 1 hour.
-- `DELETE` removes the image and result. Only a billing tombstone remains, with `status: "DELETED"`.
+- `DELETE` permanently erases the image, preview, result, `filename`, `external_id` and `metadata`. The scan stays as a tombstone with `status: "DELETED"`, its `id`, timestamps and billing record. Copies of earlier responses and webhook deliveries stay in our logs for up to 1 year and are never returned by the API. See [Delete an image scan](/api-reference/image-authenticity/endpoints/delete-scan).
 - Sandbox images are deleted after 24 hours.

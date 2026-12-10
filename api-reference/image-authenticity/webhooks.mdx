@@ -1,24 +1,26 @@
 ---
 title: Webhooks
-description: Receive Image Authenticity scan results at your endpoint when a scan completes or fails
+description: Receive Image Authenticity results at your endpoint when a scan completes or fails, verify the signature, and test for free
 ---
 
-deepidv sends a webhook when an Image Authenticity scan finishes, so you don't need to poll.
+import ProcessingTimeLimit from "/snippets/image-authenticity/processing-time-limit.mdx";
+
+> deepidv sends a signed webhook when a live Image Authenticity scan finishes, so you don't need to poll. Keep polling as a fallback for scans you haven't heard about.
 
 ## Events
 
 | Event | Trigger |
 |---|---|
 | `authenticity.image.completed` | A scan finished and `result` is available. |
-| `authenticity.image.failed` | A scan failed. The scan is refunded. |
+| `authenticity.image.failed` | A scan failed, including a scan that passed the [processing time limit](/api-reference/image-authenticity/results#processing-time-limit) without a result. The scan is refunded. |
 
-deepidv sends these events for scans that you create through the API with a live key. Subscribe in the Admin Console under **Developer Tools > Webhooks**. An organization can register several endpoints, and each endpoint chooses the events it receives.
+deepidv sends these events only for scans that you create through the API with a **live** key. Sandbox scans never send webhooks. Subscribe in the Admin Console under **Developer Tools > Webhooks**. An organization can register several endpoints, and each endpoint chooses the events it receives.
 
 ## Event payload
 
-The envelope matches session events: `id`, `type`, `created_at` and `data`. See [Event object](/webhooks/event-object). The event `id` is the scan ID followed by `.completed` or `.failed`.
+The envelope matches session events: `id`, `type`, `created_at` and `data`. See [Event object](/webhooks/event-object). The event `id` is the scan ID followed by `.completed` or `.failed`, and the same value is sent in the `deepidv-event-id` header.
 
-`data` is the [scan object](/api-reference/image-authenticity/results#scan-object) with `preview_url` set to `null`. Call `GET /v1/authenticity/images/{id}` for a fresh preview link.
+`data` is the [scan object](/api-reference/image-authenticity/results#scan-object), the same as `GET` returns, except that `preview_url` is always `null`. Call `GET /v1/authenticity/images/{id}` for a fresh preview link when you show the image.
 
 A completed scan:
 
@@ -33,7 +35,7 @@ A completed scan:
     "status": "COMPLETE",
     "external_id": "CLM-2026-0001",
     "metadata": {},
-    "file": { "filename": "claim_photo.jpg", "content_type": "image/jpeg", "size_bytes": 481230, "sha256": "9f2c…" },
+    "file": { "filename": "claim_photo.jpg", "content_type": "image/jpeg", "size_bytes": 481230, "sha256": "9f2c4e1a…" },
     "result": {
       "schema_version": "forensics.v1",
       "verdict": "EDITED",
@@ -67,7 +69,7 @@ A completed scan:
 }
 ```
 
-A failed scan. `error.code` can also be `UNSUPPORTED_IMAGE` or `IMAGE_UNREADABLE`; see [Errors on a failed scan](/api-reference/image-authenticity/results#errors-on-a-failed-scan).
+A failed scan. `error.code` can also be `UNSUPPORTED_IMAGE` or `IMAGE_UNREADABLE`, and `error.message` is the same fixed text that `GET` returns. See [Errors on a failed scan](/api-reference/image-authenticity/results#errors-on-a-failed-scan).
 
 ```json
 {
@@ -80,7 +82,7 @@ A failed scan. `error.code` can also be `UNSUPPORTED_IMAGE` or `IMAGE_UNREADABLE
     "status": "FAILED",
     "external_id": "CLM-2026-0001",
     "metadata": {},
-    "file": { "filename": "claim_photo.jpg", "content_type": "image/jpeg", "size_bytes": 481230, "sha256": "9f2c…" },
+    "file": { "filename": "claim_photo.jpg", "content_type": "image/jpeg", "size_bytes": 481230, "sha256": null },
     "result": null,
     "preview_url": null,
     "image_expired": false,
@@ -96,22 +98,148 @@ A failed scan. `error.code` can also be `UNSUPPORTED_IMAGE` or `IMAGE_UNREADABLE
 }
 ```
 
-## Verify the signature
+## Handle the event
 
-Verify every delivery before you act on it. [Webhooks](/webhooks/overview#verifying-webhooks) has full Node.js and Python verifiers. The rules are:
+A complete handler does five things in order:
 
-- Read the `deepidv-webhook-signature` header, which has the form `t=…,v1=…`.
-- Compute the HMAC-SHA256 of `t.rawBody` with the full signing secret, including the `whsec_` prefix.
-- Compare the digest to `v1` in constant time.
-- Reject a timestamp more than 5 minutes from your server's clock.
-- Verify the raw body before you parse the JSON.
+1. Reads the **raw** request body and verifies the `deepidv-webhook-signature` header against it. Reject with `400` if it fails.
+2. Parses the JSON and skips event `id`s it has already handled.
+3. Responds `2xx` within 10 seconds, then processes the event in the background.
+4. For `authenticity.image.completed`, stores `data.result` with the scan ID.
+5. For `authenticity.image.failed`, reads `data.error.code`.
+
+The signature rules: the header has the form `t=<unix seconds>,v1=<hex>`. Compute the HMAC-SHA256 of `<t>.<raw body>` with the full signing secret, including its `whsec_` prefix, as the key. Compare it to each `v1` value in constant time, and accept the delivery if any matches. Reject a timestamp more than 5 minutes from your server's clock.
+
+<CodeGroup>
+
+```javascript Node.js (Express)
+// webhook.mjs — npm install express
+import crypto from "node:crypto";
+import express from "express";
+
+const SECRET = process.env.DEEPIDV_WEBHOOK_SECRET; // whsec_...
+const seen = new Set(); // Use your database in production, so dedupe survives restarts.
+
+function verify(rawBody, header, secret, toleranceSeconds = 300) {
+  if (!header) return false;
+  let t = null;
+  const sigs = [];
+  for (const part of header.split(",")) {
+    const [key, value] = part.trim().split("=");
+    if (key === "t") t = Number(value);
+    if (key === "v1" && value) sigs.push(value);
+  }
+  if (!Number.isInteger(t) || sigs.length === 0) return false;
+  if (Math.abs(Math.floor(Date.now() / 1000) - t) > toleranceSeconds) return false;
+  const expected = Buffer.from(crypto.createHmac("sha256", secret).update(`${t}.${rawBody}`).digest("hex"), "hex");
+  return sigs.some((sig) => {
+    const got = Buffer.from(sig, "hex");
+    return got.length === expected.length && crypto.timingSafeEqual(got, expected);
+  });
+}
+
+async function handle(event) {
+  const scan = event.data;
+  if (event.type === "authenticity.image.completed") {
+    // Store scan.result with scan.id and scan.external_id (your claim number). Never store preview_url.
+    console.log("scan complete", scan.id, scan.result.verdict, scan.result.risk_score);
+  } else if (event.type === "authenticity.image.failed") {
+    // PROCESSING_FAILED, UNSUPPORTED_IMAGE or IMAGE_UNREADABLE. The scan is refunded.
+    console.log("scan failed", scan.id, scan.error.code);
+  }
+}
+
+const app = express();
+
+// Raw body on this route only: the signature covers the exact bytes deepidv sent.
+app.post("/webhooks/deepidv", express.raw({ type: "application/json" }), (req, res) => {
+  const raw = req.body.toString("utf8");
+  if (!verify(raw, req.get("deepidv-webhook-signature"), SECRET)) return res.sendStatus(400);
+
+  const event = JSON.parse(raw);
+  if (seen.has(event.id)) return res.sendStatus(200);
+  seen.add(event.id);
+
+  res.sendStatus(200); // Acknowledge first, within 10 seconds.
+  setImmediate(() => handle(event).catch((err) => console.error("webhook processing failed", event.id, err.message)));
+});
+
+app.listen(3000);
+```
+
+```python Python (Flask)
+# webhook.py — pip install flask
+import hashlib, hmac, json, os, threading, time
+from flask import Flask, request
+
+SECRET = os.environ["DEEPIDV_WEBHOOK_SECRET"]  # whsec_...
+seen = set()  # Use your database in production, so dedupe survives restarts.
+app = Flask(__name__)
+
+def verify(raw_body: bytes, header: str, secret: str, tolerance_seconds: int = 300) -> bool:
+    if not header:
+        return False
+    t, sigs = None, []
+    for part in header.split(","):
+        key, _, value = part.strip().partition("=")
+        if key == "t" and value.isdigit():
+            t = int(value)
+        elif key == "v1" and value:
+            sigs.append(value)
+    if t is None or not sigs or abs(int(time.time()) - t) > tolerance_seconds:
+        return False
+    expected = hmac.new(secret.encode(), f"{t}.".encode() + raw_body, hashlib.sha256).hexdigest()
+    return any(hmac.compare_digest(expected, sig) for sig in sigs)
+
+def handle(event: dict) -> None:
+    scan = event["data"]
+    if event["type"] == "authenticity.image.completed":
+        # Store scan["result"] with scan["id"] and scan["external_id"]. Never store preview_url.
+        print("scan complete", scan["id"], scan["result"]["verdict"], scan["result"]["risk_score"])
+    elif event["type"] == "authenticity.image.failed":
+        # PROCESSING_FAILED, UNSUPPORTED_IMAGE or IMAGE_UNREADABLE. The scan is refunded.
+        print("scan failed", scan["id"], scan["error"]["code"])
+
+@app.post("/webhooks/deepidv")
+def deepidv_webhook():
+    raw = request.get_data()  # raw bytes, before any JSON parsing
+    if not verify(raw, request.headers.get("deepidv-webhook-signature", ""), SECRET):
+        return "", 400
+
+    event = json.loads(raw)
+    if event["id"] in seen:
+        return "", 200
+    seen.add(event["id"])
+
+    threading.Thread(target=handle, args=(event,), daemon=True).start()  # use a job queue in production
+    return "", 200  # Acknowledge within 10 seconds.
+```
+
+</CodeGroup>
+
+If verification fails on deliveries you believe are genuine, see [Troubleshooting](/api-reference/image-authenticity/troubleshooting#webhook-signature-fails-verification). The most common cause is a framework that parses and re-serializes the JSON before your code sees the raw bytes.
+
+## Test your endpoint
+
+Sandbox scans don't send webhooks. To test your endpoint for free, use a test event:
+
+1. In the Admin Console, open **Developer Tools > Webhooks** and choose your endpoint.
+2. Click **Send Test Event** and pick `authenticity.image.completed` or `authenticity.image.failed`.
+3. Check that your handler verified the signature and processed the event.
+
+The test event is signed with your endpoint's secret and has the same shape as a real one, with sample values. Its scan ID doesn't exist, so `GET` on it returns `404 not_found`. Your handler should cope with that. Also test with a payload you sign yourself with a wrong secret, and check that your handler rejects it.
 
 ## Retries and deduplication
 
-deepidv retries failed deliveries on the schedule in [Retry behavior](/webhooks/overview#retry-behavior). Deduplicate on the event `id`, which is stable across retries. Return a `2xx` response quickly and process the event asynchronously.
+- deepidv waits up to 10 seconds for a response. Return `2xx` quickly and process the event asynchronously.
+- A timeout, a network error, a `5xx` or a `429` is retried with backoff, up to eight attempts over about 45 hours. A `429` can set `Retry-After`. See [Retry behavior](/webhooks/overview#retry-behavior) for the schedule.
+- A `3xx`, or a `4xx` other than `429`, is not retried.
+- Retries keep the same event `id` and `created_at`. Deduplicate on the event `id`. Deliveries can arrive out of order.
 
 ## Poll as a fallback
 
-Webhooks can arrive late or not at all, for example while your endpoint is down. If you haven't heard about a scan, [poll it](/api-reference/image-authenticity/quickstart#get-the-result).
+Webhooks can arrive late or not at all, for example while your endpoint is down. If you haven't heard about a scan, [poll it](/api-reference/image-authenticity/quickstart#poll-for-the-result).
 
-A scan that stays in `PROCESSING` for more than 20 minutes is failed with `PROCESSING_FAILED` and refunded the next time you read it with `GET` or list. deepidv doesn't send a webhook for a scan failed this way. Poll any scan you haven't heard about after about 20 minutes.
+<ProcessingTimeLimit />
+
+Poll any scan you haven't heard about a few minutes after that limit, in case your endpoint missed the delivery.

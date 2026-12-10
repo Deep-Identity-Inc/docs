@@ -157,13 +157,14 @@
             "pages": [
               "api-reference/image-authenticity/overview",
               "api-reference/image-authenticity/quickstart",
-              "api-reference/image-authenticity/build-with-ai",
-              "api-reference/image-authenticity/results",
-              "api-reference/image-authenticity/drawing-regions",
-              "api-reference/image-authenticity/webhooks",
-              "api-reference/image-authenticity/errors",
               "api-reference/image-authenticity/sandbox",
-              "api-reference/image-authenticity/pricing",
+              "api-reference/image-authenticity/results",
+              "api-reference/image-authenticity/webhooks",
+              "api-reference/image-authenticity/drawing-regions",
+              "api-reference/image-authenticity/errors",
+              "api-reference/image-authenticity/troubleshooting",
+              "api-reference/image-authenticity/billing",
+              "api-reference/image-authenticity/build-with-ai",
               {
                 "group": "Endpoints",
                 "pages": [
@@ -356,5 +357,11 @@
       "x": "https://x.com/deepidv",
       "linkedin": "https://linkedin.com/company/deepidv"
     }
-  }
+  },
+  "redirects": [
+    {
+      "source": "/api-reference/image-authenticity/pricing",
+      "destination": "/api-reference/image-authenticity/billing"
+    }
+  ]
 }

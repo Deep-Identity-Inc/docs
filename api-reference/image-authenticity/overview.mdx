@@ -3,7 +3,9 @@ title: Overview
 description: Check claim photos, receipts and other images for edits or AI generation
 ---
 
-Image Authenticity checks claim photos, receipts and other images for edits or AI generation, and you call it from your backend. Each scan returns a verdict, a 0-100 risk score, marked regions with explanations, document arithmetic checks and file notes.
+> Check claim photos, receipts and other images for edits or AI generation from your backend. Each scan returns a verdict, a 0–100 risk score, marked regions with explanations, document arithmetic checks and file notes.
+
+You send one image per scan. A scan is the API object that tracks that image from upload to result; its `object` field is `authenticity.image`, and its ID starts with `aimg_`. Scans finish asynchronously: you get the result by [webhook](/api-reference/image-authenticity/webhooks) or by polling.
 
 <Tip>
   Building with an AI coding agent? See [Build with your AI agent](/api-reference/image-authenticity/build-with-ai) for a ready-made prompt.
@@ -27,11 +29,30 @@ Image Authenticity checks claim photos, receipts and other images for edits or A
 | `EDITED` | 65–100 | Investigate the marked regions |
 | `AI_GENERATED` | 65–100 | Investigate. No real capture underlies the image. |
 
-Use the verdict to route a claim, not as the only reason to deny one.
+Use the verdict to route a claim, not as the only reason to deny one. [Reading a result](/api-reference/image-authenticity/results#reading-a-result) combines the verdict with `confidence`, findings and document checks into a fuller routing guide.
 
-## Insurance claims
+## Use cases
 
-For first notice of loss (FNOL), scan each damage photo as it arrives and route on the verdict. For repair estimates and invoices, the result has `content_type: DOCUMENT` and a `document_checks` array that tells you which figures don't add up. Set `external_id` to the claim number so you can find every scan for a claim. You can send up to 10 images per claim in one batch. Batch accepts upload-form items only; create each item with `filename`, `content_type` and `size_bytes`.
+### Insurance claims
+
+For first notice of loss (FNOL), scan each damage photo as it arrives and route on the verdict. For repair estimates and invoices, the result has `content_type: DOCUMENT` and a `document_checks` array that tells you which figures don't add up. Set `external_id` to the claim number so you can [list every scan for a claim](/api-reference/image-authenticity/endpoints/list-scans). A [batch](/api-reference/image-authenticity/endpoints/create-batch) request creates up to 10 scans at once; send more requests for claims with more photos. Batch accepts upload-form items only; create each item with `filename`, `content_type` and `size_bytes`.
+
+### Other uses
+
+<CardGroup cols={2}>
+  <Card title="Marketplace listings" icon="store">
+    Check seller photos for generated or doctored items before a listing goes live.
+  </Card>
+  <Card title="Expense receipts" icon="receipt">
+    Catch edited totals and figures that don't add up with `document_checks`.
+  </Card>
+  <Card title="Returns and refunds" icon="box-open">
+    Check "damaged on arrival" photos before you approve a refund.
+  </Card>
+  <Card title="Lending and onboarding documents" icon="file-invoice">
+    Flag altered statements, invoices and pay slips sent as images.
+  </Card>
+</CardGroup>
 
 ## Limits of the analysis
 
@@ -47,29 +68,33 @@ For first notice of loss (FNOL), scan each damage photo as it arrives and route 
 - Image Authenticity is on for every organization, with live and sandbox keys.
 - Send your key in the `x-api-key` header from your backend only. See [Authentication](/authentication).
 - A `403` with `authenticity_not_enabled` means the feature was turned off for your organization. Contact support.
+- Something not working? [Troubleshooting](/api-reference/image-authenticity/troubleshooting) lists every error by symptom, cause and fix.
 
 ## Next steps
 
 <CardGroup cols={2}>
   <Card title="Quickstart" icon="rocket" href="/api-reference/image-authenticity/quickstart">
-    Scan your first image.
-  </Card>
-  <Card title="Build with your AI agent" icon="robot" href="/api-reference/image-authenticity/build-with-ai">
-    Use a ready-made prompt.
+    Scan your first image in sandbox, with no files needed.
   </Card>
   <Card title="Results" icon="list-check" href="/api-reference/image-authenticity/results">
-    Read every field in a result.
-  </Card>
-  <Card title="Drawing regions" icon="draw-square" href="/api-reference/image-authenticity/drawing-regions">
-    Mark findings on the image.
+    Every field in a scan and its result.
   </Card>
   <Card title="Webhooks" icon="bell" href="/api-reference/image-authenticity/webhooks">
     Get results without polling.
   </Card>
-  <Card title="Sandbox" icon="flask" href="/api-reference/image-authenticity/sandbox">
-    Test with sample results.
+  <Card title="Drawing regions" icon="draw-square" href="/api-reference/image-authenticity/drawing-regions">
+    Mark findings on the image.
   </Card>
-  <Card title="Pricing" icon="receipt" href="/api-reference/image-authenticity/pricing">
-    $0.60 per image.
+  <Card title="Troubleshooting" icon="life-ring" href="/api-reference/image-authenticity/troubleshooting">
+    Symptom, cause and fix for every error.
+  </Card>
+  <Card title="Build with your AI agent" icon="robot" href="/api-reference/image-authenticity/build-with-ai">
+    Use a ready-made prompt.
+  </Card>
+  <Card title="Sandbox" icon="flask" href="/api-reference/image-authenticity/sandbox">
+    Test with sample results for free.
+  </Card>
+  <Card title="Billing" icon="receipt" href="/api-reference/image-authenticity/billing">
+    When scans are charged and refunded.
   </Card>
 </CardGroup>

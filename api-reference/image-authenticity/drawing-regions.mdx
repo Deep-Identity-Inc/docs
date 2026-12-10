@@ -3,7 +3,11 @@ title: Drawing regions
 description: Draw numbered boxes on an image from forensics.v1 regions
 ---
 
-Findings and document checks can carry a `region`: the area of the image they describe. This page shows how to draw those regions as numbered boxes, the same way the DeepIDV dashboard does. If you use an AI coding agent, [Build with your AI agent](/api-reference/image-authenticity/build-with-ai) has a prompt for this.
+import RegionCoordinates from "/snippets/image-authenticity/region-coordinates.mdx";
+
+> Findings and document checks can carry a `region`: the area of the image they describe. This page shows how to draw those regions as numbered boxes, the same way the deepidv Admin Console does, and how to list them when there is no image to draw on.
+
+If you use an AI coding agent, [Build with your AI agent](/api-reference/image-authenticity/build-with-ai) has a prompt for this.
 
 ## Which regions to draw
 
@@ -13,17 +17,15 @@ Findings in `DOCUMENT_INCONSISTENCY` are skipped because the failed document che
 
 ## Coordinates
 
-A `region` is `{ x, y, w, h }`, each a fraction in [0, 1] of the analyzed image. The origin is the top-left corner, after the photo's orientation is applied. For an image displayed at `W × H` pixels, `left = x·W`, `top = y·H`, `width = w·W` and `height = h·H`.
+<RegionCoordinates />
 
-Use percentages instead: `left: x*100%`, `top: y*100%`, `width: w*100%` and `height: h*100%`. You then don't measure the image, and the boxes stay aligned when it resizes.
-
-- Draw on `preview_url`. It's browser-viewable and already oriented. HEIC and TIFF originals don't display in most browsers.
+- Draw on `preview_url` from a fresh `GET`. It's browser-viewable and already oriented. HEIC and TIFF originals don't display in most browsers.
 - Make the wrapper exactly the size of the rendered image. Never set `object-fit: contain` or `cover` on the image, because letterboxing shifts the boxes.
-- `preview_url` can be `null`, for example when `image_expired` is `true`. Show the findings without the image.
+- `preview_url` can be `null`, for example when `image_expired` is `true` or in a webhook payload. Then show the numbered findings list without the image: `renderFindingsList` below does that, with the same numbers.
 
 ## HTML and JavaScript
 
-`renderRegions(container, scan)` builds the viewer from a scan object. It sets text with `textContent` only. Don't put API strings into `innerHTML`.
+`renderRegions(container, scan)` builds the viewer from a scan object, and `renderFindingsList(container, scan)` builds the matching numbered list. Both set text with `textContent` only. Don't put API strings into `innerHTML`.
 
 ```css styles.css
 .aimg-viewer { position: relative; display: inline-block; max-width: 100%; }
@@ -34,6 +36,10 @@ Use percentages instead: `left: x*100%`, `top: y*100%`, `width: w*100%` and `hei
 .sev-medium { border-color: #d98a00; } .sev-medium .aimg-num { background: #d98a00; }
 .sev-low { border-color: #1e7fe0; } .sev-low .aimg-num { background: #1e7fe0; }
 .sev-info { border-color: #6b7280; } .sev-info .aimg-num { background: #6b7280; }
+.aimg-list { list-style: none; padding: 0; } .aimg-list li { margin: 6px 0; }
+.aimg-badge { display: inline-block; min-width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; color: #fff; font: 600 11px/22px system-ui; text-align: center; }
+.aimg-badge.sev-high { background: #c42b2b; } .aimg-badge.sev-medium { background: #d98a00; }
+.aimg-badge.sev-low { background: #1e7fe0; } .aimg-badge.sev-info { background: #6b7280; }
 ```
 
 ```javascript regions.js
@@ -75,6 +81,31 @@ function renderRegions(container, scan) {
     }
     container.append(viewer);
   }
+}
+
+// The same numbers as the boxes. Works with or without an image.
+function renderFindingsList(container, scan) {
+  container.textContent = "";
+  const result = scan.result;
+  if (!result) return;
+  const numbers = new Map(buildMarkers(result).map((m) => [m.id, m.number]));
+  const list = document.createElement("ol");
+  list.className = "aimg-list";
+  const add = (id, cls, title, detail) => {
+    const li = document.createElement("li");
+    const badge = document.createElement("span");
+    badge.className = `aimg-badge ${cls}`;
+    badge.textContent = numbers.has(id) ? String(numbers.get(id)) : "•";
+    const strong = document.createElement("strong");
+    strong.textContent = title;
+    li.append(badge, strong, document.createTextNode(` ${detail}`));
+    list.append(li);
+  };
+  for (const f of result.findings) add(f.id, COLORS[f.severity] ?? "sev-info", f.title, f.detail);
+  for (const c of result.document_checks.filter((c) => c.status === "FAIL")) {
+    add(c.id, "sev-high", c.description, `Expected ${c.expected ?? "?"}, found ${c.found ?? "?"}.`);
+  }
+  container.append(list);
 }
 ```
 

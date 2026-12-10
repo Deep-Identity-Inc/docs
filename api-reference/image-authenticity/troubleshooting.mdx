@@ -1,0 +1,296 @@
+---
+title: Troubleshooting
+description: Symptom, likely cause and fix for every Image Authenticity error, upload problem, webhook signature failure and stuck scan
+---
+
+import ProcessingTimeLimit from "/snippets/image-authenticity/processing-time-limit.mdx";
+
+> Find the symptom, check the likely cause, apply the fix. Each entry quotes the exact status, `code` and fields the API returns, so you (or your AI agent) can match it against a real response.
+
+Before you change code, capture three things from the failing response: the HTTP status, the body's `code` (and any extra fields such as `reason`, `index`, `limit`, `detected_content_type`, `expected`, `actual`), and the scan `id` if there is one. Never paste your API key, upload URLs, `preview_url` values or image data into tickets or logs.
+
+## Quick lookup
+
+| Status | `code` | Go to |
+|---|---|---|
+| `400` | `invalid_request` | [400 invalid_request](#400-invalid_request) |
+| `401` | none or `unauthorized` | [401 or 403 without a code](#401-or-403-without-a-code) |
+| `402` | `insufficient_balance` | [402 insufficient_balance](#402-insufficient_balance) |
+| `403` | none, or `{"message": "Forbidden"}` | [401 or 403 without a code](#401-or-403-without-a-code) |
+| `403` | `authenticity_not_enabled` | [403 authenticity_not_enabled](#403-authenticity_not_enabled) |
+| `403` | `LIVE_API_ACCESS_REQUIRED` | [403 LIVE_API_ACCESS_REQUIRED](#403-live_api_access_required) |
+| `403` | from the upload URL (XML body) | [Upload returns 403](#upload-returns-403) |
+| `404` | `not_found` | [404 not_found](#404-not_found) |
+| `409` | `invalid_state` | [409 invalid_state](#409-invalid_state) |
+| `413` | `file_too_large` | [413 file_too_large](#413-file_too_large) |
+| `415` | `unsupported_media_type` | [415 unsupported_media_type](#415-unsupported_media_type) |
+| `422` | `upload_missing` | [422 upload_missing](#422-upload_missing) |
+| `422` | `upload_size_mismatch` | [422 upload_size_mismatch](#422-upload_size_mismatch) |
+| `429` | `rate_limited` | [429 rate_limited](#429-rate_limited) |
+| `500` | `internal_error` | [500 or 503](#500-or-503) |
+| `503` | `temporarily_unavailable` | [500 or 503](#500-or-503) |
+| `200` | scan `FAILED` with `error.code` | [Scan ends FAILED](#scan-ends-failed) |
+
+## HTTP errors
+
+### 400 invalid_request
+
+**Symptom:** `400` with `code: "invalid_request"`. `param` names the input that is wrong, and `error` says why, for example:
+
+```json
+{ "error": "metadata.claim_type must be at most 500 characters", "code": "invalid_request", "param": "metadata.claim_type" }
+```
+
+Start from `param`. Branch your code on `code` and `param`, never on the `error` text.
+
+| `param` | Likely cause |
+|---|---|
+| A field name with `is not a known field` | A typo or a camelCase name (`sizeBytes` instead of `size_bytes`). Unknown fields are rejected. |
+| `content_type` or `size_bytes` with `can't be sent with image` | Both forms mixed. A base64 create takes only `image`, `filename`, `external_id` and `metadata`. |
+| `filename`, `content_type` or `size_bytes` with `is required` | The upload form is missing a field. This is also what you see when the body wasn't sent as JSON: check `Content-Type: application/json`. |
+| `size_bytes` | Not a whole number, or less than 1. |
+| `filename`, `external_id`, `metadata` or `metadata.<key>` | A value outside the [request limits](/api-reference/image-authenticity/errors#request-limits), a non-string metadata value, or control characters in `filename`. |
+| `image` | Not base64 (`image must be base64-encoded`), for example with line breaks left in. |
+| `Idempotency-Key` | Spaces, non-ASCII characters, or longer than 128 characters. |
+| `items` or `items[N].<field>` | Batch `items` missing, empty or longer than 10, or item `N` is invalid. `index` is `N`. |
+| `created_from` or `created_to` | Not a date (`2026-12-01`) or an RFC 3339 timestamp with `Z` or an offset; an unencoded `+` in the offset; or `created_from` later than `created_to` (`must be at or before created_to`). |
+| `status`, `verdict` or `limit` | Not one of the allowed values, or `limit` outside 1–100. |
+| `cursor` | Malformed, or used with different `created_from` / `created_to` values from the page it came from. |
+| none | The body isn't valid JSON or isn't a JSON object. |
+
+**Fix:** Correct the input `param` names and send the request again. If it was a create, a corrected body needs a **new** `Idempotency-Key`.
+
+### 401 or 403 without a code
+
+**Symptom:** `403` with `{"message": "Forbidden"}`, a `403` or `401` with only an `error` message, or `401` with `code: "unauthorized"`.
+
+**Likely cause:** The `x-api-key` header is missing, misspelled, or holds a revoked, mistyped or wrong-environment key. A key with surrounding whitespace or quotes from a `.env` file is a common cause.
+
+**Fix:** Check that the header name is exactly `x-api-key` and the value is the full key. Generate a new key under **Settings → API Keys** if needed. Don't retry automatically.
+
+### 402 insufficient_balance
+
+**Symptom:** `402` with `code: "insufficient_balance"`.
+
+**Likely cause:** Your balance is too low to start a live scan.
+
+**Fix:** Top up under **Settings → Billing** in the Admin Console. Nothing was charged. If the `402` came from a base64 create, no scan exists: send the create again. If it came from submit, the scan is still `AWAITING_UPLOAD`: call submit again within 1 hour of creating the scan. See [Billing](/api-reference/image-authenticity/billing#insufficient-balance).
+
+### 403 authenticity_not_enabled
+
+**Symptom:** `403` with `code: "authenticity_not_enabled"`.
+
+**Likely cause:** Image Authenticity was turned off for your organization.
+
+**Fix:** Contact support. Don't retry.
+
+### 403 LIVE_API_ACCESS_REQUIRED
+
+**Symptom:** `403` with `code: "LIVE_API_ACCESS_REQUIRED"` on a live key.
+
+**Likely cause:** Your organization doesn't have live API access yet.
+
+**Fix:** Keep building with a sandbox key, and contact support to enable live access.
+
+### 404 not_found
+
+**Symptom:** `404` with `code: "not_found"` on get, submit or delete.
+
+**Likely causes:**
+- A sandbox key reading a live scan, or the reverse. Check `livemode` on the scan you created.
+- A key from a different organization.
+- A malformed ID: a typo, a truncated ID, or an ID from another product. Scan IDs are `aimg_` plus 32 lowercase hex characters.
+- The scan was run in the Admin Console, not through the API. Those scans aren't visible to the API.
+- A webhook **Send Test Event** payload: its scan ID doesn't exist.
+
+On a create replay, `404` with `"The image created with this idempotency key no longer exists"` means the scan behind the key is gone. Create a new scan with a new key.
+
+**Fix:** Use the same key and mode that created the scan, and the exact `id` from the create response.
+
+### 409 invalid_state
+
+**Symptom:** `409` with `code: "invalid_state"`.
+
+| `reason` or message | Cause | Fix |
+|---|---|---|
+| `reason: "idempotency_key_reused"` | The same `Idempotency-Key` was sent with a different body. Often a retry that regenerated a timestamp or reordered data. | Build the body once and reuse it for retries. For a genuinely new request, use a new key. |
+| `reason: "idempotency_key_in_progress"` | The first request with this key is still running, or was interrupted on our side. | Retry the same request with backoff for about a minute. If it persists, list by `external_id` and use the scan if it exists; otherwise retry with a new key. See [Idempotency](/api-reference/image-authenticity/errors#idempotency). |
+| "The upload window for this image has expired" | Submit more than 1 hour after create. The scan is now `EXPIRED`. | Create a new scan with a new key. You weren't charged. |
+| "An image in status … cannot be submitted" | Submit on an `EXPIRED` or `DELETED` scan. | Create a new scan. |
+| "An image that is processing cannot be deleted" | `DELETE` while the scan is `PROCESSING`. | Wait for `COMPLETE` or `FAILED`, then delete. |
+
+### 413 file_too_large
+
+**Symptom:** `413` with `code: "file_too_large"`.
+
+**Likely causes:** `size_bytes` over 20,971,520 (20 MB); a base64 image over 7,340,032 bytes (7 MB) decoded; or a JSON body over 10 MB. On a batch, `index` names the item.
+
+**Fix:** Use the [upload flow](/api-reference/image-authenticity/quickstart#upload-flow) for files over 7 MB. For files over 20 MB, resize or re-export the image before you send it.
+
+### 415 unsupported_media_type
+
+**Symptom:** `415` with `code: "unsupported_media_type"`.
+
+| When | Cause | Fix |
+|---|---|---|
+| At create, no `detected_content_type` | `content_type` isn't one of the nine accepted types. | Send one of the [accepted types](/api-reference/image-authenticity/errors#request-limits). |
+| Base64 create, `detected_content_type: null` | The bytes aren't a supported image: a PDF, a text file, an HTML error page, or base64 of something other than the file bytes. | Check that you base64-encode the raw file bytes. |
+| At submit, `detected_content_type` set | The uploaded bytes are a different type from the declared `content_type`, for example a PNG declared as `image/jpeg`. | Declare the type the bytes really are (`detected_content_type` tells you), then create a new scan. HEIC and HEIF count as the same type. |
+| At submit, `detected_content_type: null` | The uploaded bytes aren't a supported image. | Upload the original file. |
+
+### 422 upload_missing
+
+**Symptom:** `422` with `code: "upload_missing"` from submit.
+
+**Likely causes:** You called submit before the `PUT` finished, the `PUT` failed (check its status code), or you uploaded to the URL of a different scan.
+
+**Fix:** Check that the `PUT` returned `200`, then submit again. If the upload URL expired, get a fresh one by repeating the create with the same `Idempotency-Key` and body.
+
+### 422 upload_size_mismatch
+
+**Symptom:** `422` with `code: "upload_size_mismatch"`, `expected` and `actual`.
+
+**Likely cause:** `size_bytes` at create didn't match the bytes you uploaded. Common reasons: the file changed between create and upload, a string was uploaded instead of raw bytes, or text-mode reading changed line endings.
+
+**Fix:** Read the file in binary mode and use its byte length for `size_bytes`. Create a new scan; this one can't be fixed by uploading again.
+
+### 429 rate_limited
+
+**Symptom:** `429` with `code: "rate_limited"`, a `Retry-After` header, and `limit` and `retry_after` in the body.
+
+**Likely cause:** More than 30 scans in the current minute or 1,000 in the current UTC day (or your custom limits). Batch items count one each.
+
+**Fix:** Wait `Retry-After` seconds, then retry with the same `Idempotency-Key`. For `per_day`, queue the work rather than sleeping. If you hit limits regularly, ask support for higher ones.
+
+### 500 or 503
+
+**Symptom:** `500 internal_error`, or `503 temporarily_unavailable`.
+
+**Fix:** Retry with exponential backoff, jitter and the **same** `Idempotency-Key` (see the [retry helper](/api-reference/image-authenticity/errors#retries)). If a `500` persists, contact support with the time of the request. A `503` on `DELETE` means the image couldn't be removed yet; retry shortly.
+
+## Upload problems
+
+### Upload returns 403
+
+**Symptom:** The `PUT` to `upload.url` returns `403` with an XML body, often containing `SignatureDoesNotMatch` or `AccessDenied`.
+
+**Likely causes:**
+- A header from `upload.headers` is missing. The usual one is `x-amz-tagging`: code that hard-codes only `Content-Type` fails.
+- A header value was changed, such as `Content-Type: image/jpg` instead of `image/jpeg`, or a charset was appended.
+- The body length differs from `size_bytes`.
+- The URL expired: it works for 15 minutes.
+- The URL was modified, for example re-encoded or truncated in a log.
+
+**Fix:** Send every header in `upload.headers` exactly as given, with the raw file bytes. Don't add `x-api-key`. If the URL expired, repeat the create with the same `Idempotency-Key` and body for a fresh one.
+
+### Expired preview_url
+
+**Symptom:** An image link that worked earlier now returns `403`, or a stored `preview_url` shows a broken image.
+
+**Cause:** `preview_url` works for 15 minutes.
+
+**Fix:** Never store it. Call `GET /v1/authenticity/images/{id}` each time you show the image.
+
+### preview_url is null
+
+**Cause:** Expected in these cases: create, batch and submit responses; idempotent replays; webhook payloads; any status other than `COMPLETE`; `image_expired: true`; and when no preview could be produced.
+
+**Fix:** Call `GET` on a `COMPLETE` scan. If it is still `null`, show the result and the numbered findings list without the image.
+
+## Scan problems
+
+### Scan stuck in PROCESSING
+
+**Symptom:** A live scan stays `PROCESSING` and no webhook arrives.
+
+**Likely causes:** Analysis is still running, or your webhook endpoint missed the delivery.
+
+**Fix:** Wait, or poll `GET /v1/authenticity/images/{id}`.
+
+<ProcessingTimeLimit />
+
+### Scan stuck in AWAITING_UPLOAD
+
+**Cause:** The file was uploaded but submit was never called, or submit failed.
+
+**Fix:** Call submit. It is safe to repeat. After 1 hour from `created_at`, the scan becomes `EXPIRED` and you need a new scan.
+
+### Scan ends FAILED
+
+The HTTP call succeeded, but the scan has `status: "FAILED"` and an `error.code`. Branch on the code; `error.message` is the same fixed text on `GET`, list and webhooks.
+
+| `error.code` | Cause | Fix |
+|---|---|---|
+| `PROCESSING_FAILED` | The analysis couldn't finish, or produced no result within the [processing time limit](/api-reference/image-authenticity/results#processing-time-limit). Refunded. | Create a new scan with the same image. If it fails again, contact support with both scan IDs. |
+| `UNSUPPORTED_IMAGE` | The format or content can't be analyzed. Refunded. | Convert to JPEG or PNG and create a new scan. |
+| `IMAGE_UNREADABLE` | The file is damaged or truncated. Refunded. | Re-export the original and create a new scan. |
+| `RESULT_UNAVAILABLE` | See below. Not refunded. | Don't resubmit. Contact support. |
+
+### RESULT_UNAVAILABLE
+
+**Symptom:** `status: "FAILED"`, `error.code: "RESULT_UNAVAILABLE"`, `result: null`, `preview_url: null`. You may have received an `authenticity.image.completed` webhook for the same scan.
+
+**Cause:** The analysis finished, but its result can't be returned through the API, for example because it uses a value this API version doesn't know yet.
+
+**Fix:** Don't resubmit: that charges a new scan. Contact support with the scan ID. The scan can read as `COMPLETE` with its result later. If you received the completed webhook, its `result` is usable; treat any enum value you don't recognize as `INCONCLUSIVE`.
+
+### Null or empty fields
+
+| Field | Why it is `null` or empty |
+|---|---|
+| `result` | The scan isn't `COMPLETE`. |
+| `error` | The scan isn't `FAILED`. |
+| `file.sha256` | Set only when a live scan finishes. Always `null` in sandbox, in create and submit responses, and after delete. |
+| `external_id`, `metadata`, `file.*`, `result` on a `DELETED` scan | Erased by [DELETE](/api-reference/image-authenticity/endpoints/delete-scan). They can't be recovered. |
+| `external_id` | You didn't send one. |
+| `submitted_at` | The scan hasn't been submitted, or it expired. |
+| `completed_at` | The scan isn't `COMPLETE` or `FAILED` yet. |
+| `image.detected_type` | The type couldn't be detected from the bytes. |
+| `findings[].region` | The finding applies to the whole image or isn't spatial. |
+| `document_checks` (empty) | `content_type` isn't `DOCUMENT`. |
+| `document_checks[].expected` / `found` | A figure couldn't be read. The check is `NOT_CHECKABLE`. |
+
+### Sandbox returns the wrong sample
+
+**Cause:** The fixture hint is read from `filename` first, and from `external_id` only when the filename has no hint. With no hint you get `authentic`. A filename such as `not_edited.jpg` still contains `edited`.
+
+**Fix:** Put exactly one hint in one field. See [Fixture hints](/api-reference/image-authenticity/sandbox#fixture-hints).
+
+## Webhook problems
+
+### Webhook signature fails verification
+
+**Likely causes:**
+- Your framework parsed the JSON before you verified it, so you're hashing a re-serialized body. Verify the raw bytes: `express.raw({ type: "application/json" })` in Express, `request.get_data()` in Flask.
+- The secret is missing its `whsec_` prefix, or belongs to a different endpoint or environment.
+- You hash only the body. The signed string is `<t>.<raw body>`, with the `t` value from the header and a period.
+- You compare the hex digest against the whole header instead of each `v1` value.
+- Your server clock is more than 5 minutes off. Sync it with NTP.
+
+**Fix:** See [Handle the event](/api-reference/image-authenticity/webhooks#handle-the-event) for complete Node.js and Python handlers. Test with **Send Test Event**.
+
+### No webhooks arrive
+
+**Likely causes:**
+- The scans were created with a sandbox key. Sandbox never sends webhooks.
+- The endpoint isn't subscribed to `authenticity.image.completed` and `authenticity.image.failed`.
+- Your endpoint returned a `3xx` or a `4xx` other than `429`. Those aren't retried.
+- Your endpoint was down or slow for every retry. Poll scans you haven't heard about.
+
+**Fix:** Check the endpoint's subscribed events under **Developer Tools > Webhooks**, send a test event, and keep [polling](/api-reference/image-authenticity/quickstart#poll-for-the-result) as a fallback.
+
+### external_id search doesn't find a scan
+
+**Likely causes:** The scan was deleted (a `DELETED` scan's `external_id` is erased, so it never matches), it was created with the other key mode (live or sandbox), it was run in the Admin Console, or the value differs (the match is exact).
+
+**Fix:** Fetch the scan by `id` if you have it. Deleted data can't be recovered.
+
+### Duplicate webhooks
+
+**Cause:** Retries after a timeout or error. Each retry has the same event `id`.
+
+**Fix:** Deduplicate on the event `id` (also in the `deepidv-event-id` header), and respond within 10 seconds.
+
+## Still stuck?
+
+Contact support with the scan ID, the time of the request, the HTTP status and the error `code`. Don't send your API key, upload URLs, `preview_url` values or images.
