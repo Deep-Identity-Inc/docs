@@ -47,7 +47,7 @@ Start from `param`. Branch your code on `code` and `param`, never on the `error`
 |---|---|
 | A field name with `is not a known field` | A typo or a camelCase name (`sizeBytes` instead of `size_bytes`). Unknown fields are rejected. |
 | `content_type` or `size_bytes` with `can't be sent with image` | Both forms mixed. A base64 create takes only `image`, `filename`, `external_id` and `metadata`. |
-| `filename`, `content_type` or `size_bytes` with `is required` | The upload form is missing a field. This is also what you see when the body wasn't sent as JSON: check `Content-Type: application/json`. |
+| `filename`, `content_type` or `size_bytes` with `is required` | The upload form is missing a field. |
 | `size_bytes` | Not a whole number, or less than 1. |
 | `filename`, `external_id`, `metadata` or `metadata.<key>` | A value outside the [request limits](/api-reference/image-authenticity/errors#request-limits), a non-string metadata value, or control characters in `filename`. |
 | `image` | Not base64 (`image must be base64-encoded`), for example with line breaks left in. |
@@ -56,7 +56,7 @@ Start from `param`. Branch your code on `code` and `param`, never on the `error`
 | `created_from` or `created_to` | Not a date (`2026-12-01`) or an RFC 3339 timestamp with `Z` or an offset; an unencoded `+` in the offset; or `created_from` later than `created_to` (`must be at or before created_to`). |
 | `status`, `verdict` or `limit` | Not one of the allowed values, or `limit` outside 1–100. |
 | `cursor` | Malformed, or used with different `created_from` / `created_to` values from the page it came from. |
-| none | The body isn't valid JSON or isn't a JSON object. |
+| none | The body isn't valid JSON or isn't a JSON object (`"The request body must be a JSON object"`). A common cause is a missing `Content-Type: application/json` header: without it the body isn't read as JSON. |
 
 **Fix:** Correct the input `param` names and send the request again. If it was a create, a corrected body needs a **new** `Idempotency-Key`.
 
