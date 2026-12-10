@@ -35,20 +35,30 @@ Before you change code, capture three things from the failing response: the HTTP
 
 ### 400 invalid_request
 
-**Symptom:** `400` with `code: "invalid_request"`. The `error` text is general, such as `"Invalid image request"`, `"Invalid batch item"` or `"Invalid list query"`.
+**Symptom:** `400` with `code: "invalid_request"`. `param` names the input that is wrong, and `error` says why, for example:
 
-**Likely causes:**
-- The body isn't valid JSON, or the `Content-Type` header isn't `application/json`.
-- A field the API doesn't know, such as a typo or a camelCase name (`sizeBytes` instead of `size_bytes`). Unknown fields are rejected.
-- `content_type` or `size_bytes` sent together with `image`. A base64 create takes only `image`, `filename`, `external_id` and `metadata`.
-- For the upload form, `filename`, `content_type` or `size_bytes` missing, or `size_bytes` not a whole number.
-- A value outside the [request limits](/api-reference/image-authenticity/errors#request-limits): `external_id` over 128 characters, more than 20 `metadata` keys, a metadata key over 40 characters or value over 500, a non-string metadata value, or control characters in `filename`.
-- `image` that isn't base64 (`"image must be base64-encoded"`), for example with line breaks left in.
-- An `Idempotency-Key` with spaces or non-ASCII characters, or longer than 128 characters.
-- Batch: `items` missing, empty or longer than 10, or a base64 item. `index` names the first bad item.
-- List: a malformed query parameter or `cursor`, or a `cursor` used with different `created_from` / `created_to` values from the page it came from.
+```json
+{ "error": "metadata.claim_type must be at most 500 characters", "code": "invalid_request", "param": "metadata.claim_type" }
+```
 
-**Fix:** Correct the request and send it again. If it was a create, a corrected body needs a **new** `Idempotency-Key`.
+Start from `param`. Branch your code on `code` and `param`, never on the `error` text.
+
+| `param` | Likely cause |
+|---|---|
+| A field name with `is not a known field` | A typo or a camelCase name (`sizeBytes` instead of `size_bytes`). Unknown fields are rejected. |
+| `content_type` or `size_bytes` with `can't be sent with image` | Both forms mixed. A base64 create takes only `image`, `filename`, `external_id` and `metadata`. |
+| `filename`, `content_type` or `size_bytes` with `is required` | The upload form is missing a field. This is also what you see when the body wasn't sent as JSON: check `Content-Type: application/json`. |
+| `size_bytes` | Not a whole number, or less than 1. |
+| `filename`, `external_id`, `metadata` or `metadata.<key>` | A value outside the [request limits](/api-reference/image-authenticity/errors#request-limits), a non-string metadata value, or control characters in `filename`. |
+| `image` | Not base64 (`image must be base64-encoded`), for example with line breaks left in. |
+| `Idempotency-Key` | Spaces, non-ASCII characters, or longer than 128 characters. |
+| `items` or `items[N].<field>` | Batch `items` missing, empty or longer than 10, or item `N` is invalid. `index` is `N`. |
+| `created_from` or `created_to` | Not a date (`2026-12-01`) or an RFC 3339 timestamp with `Z` or an offset; an unencoded `+` in the offset; or `created_from` later than `created_to` (`must be at or before created_to`). |
+| `status`, `verdict` or `limit` | Not one of the allowed values, or `limit` outside 1–100. |
+| `cursor` | Malformed, or used with different `created_from` / `created_to` values from the page it came from. |
+| none | The body isn't valid JSON or isn't a JSON object. |
+
+**Fix:** Correct the input `param` names and send the request again. If it was a create, a corrected body needs a **new** `Idempotency-Key`.
 
 ### 401 or 403 without a code
 

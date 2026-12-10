@@ -10,13 +10,14 @@ For step-by-step fixes by symptom, see [Troubleshooting](/api-reference/image-au
 ## Error shape
 
 ```json
-{ "error": "The uploaded file size does not match size_bytes", "code": "upload_size_mismatch", "expected": 481230, "actual": 481100 }
+{ "error": "size_bytes must be at least 1", "code": "invalid_request", "param": "size_bytes" }
 ```
 
-Branch on `code`, not on `error`: the message text can change. The exception is authentication errors, which can have no `code`: branch on the HTTP status for those. Some errors add fields:
+Branch on `code`, and for a `400` also on `param`. Never branch on `error`: the message text can change. It is written for logs and names the same field as `param`. The exception is authentication errors, which can have no `code`: branch on the HTTP status for those. Some errors add fields:
 
 | Field | Type | Sent with | Meaning |
 |---|---|---|---|
+| `param` | string | `400 invalid_request` | The input that is wrong: a body field as a path (`size_bytes`, `metadata.claim_type`, `items[2].content_type`), a query parameter (`created_from`, `cursor`) or the `Idempotency-Key` header. Absent only when the problem isn't one input, such as a body that isn't valid JSON or isn't a JSON object. Use it to highlight the field or fix the request. |
 | `index` | integer | `400`, `413` or `415` on a batch | Zero-based position of the first bad item in `items`. Nothing in the batch was created. |
 | `reason` | string | `409 invalid_state` from an idempotent create | `idempotency_key_reused` or `idempotency_key_in_progress`. Absent for other `409`s. |
 | `limit` | string | `429 rate_limited` | Which limit was hit: `per_minute` or `per_day`. |
@@ -29,7 +30,7 @@ Branch on `code`, not on `error`: the message text can change. The exception is 
 
 | HTTP status | `code` | Meaning and next step |
 |---|---|---|
-| `400` | `invalid_request` | The request is malformed: invalid JSON, a missing or unknown field, a value outside the [request limits](#request-limits), a bad `Idempotency-Key`, query parameter or `cursor`. Fix it; don't retry unchanged. For a batch, `index` names the first bad item and nothing is created. |
+| `400` | `invalid_request` | The request is malformed: invalid JSON, a missing or unknown field, a value outside the [request limits](#request-limits), a bad `Idempotency-Key`, query parameter or `cursor`. `param` names the input, and `error` says what is wrong with it, such as `"items[1].content_type is required"`. Fix it; don't retry unchanged. For a batch, `index` names the first bad item and nothing is created. |
 | `401` | none, or `unauthorized` | The body is usually `{"error": "Invalid API key."}` with no `code`. The gateway accepted the key but the service didn't recognize it, for example just after you revoked it. This is rare. Check the key. |
 | `402` | `insufficient_balance` | Your balance is too low to start the scan. Nothing is charged. With a base64 `image`, no scan is created. From submit, the scan stays `AWAITING_UPLOAD`: top up and call submit again within 1 hour of creating it. See [Billing](/api-reference/image-authenticity/billing#insufficient-balance). |
 | `403` | `authenticity_not_enabled` | Image Authenticity isn't enabled for your organization. Contact support. |
@@ -133,10 +134,11 @@ A `per_day` limit can return a `Retry-After` of many hours. Don't sleep through 
 | `external_id` | 1–128 characters. | `400` |
 | `metadata` | Up to 20 keys. Keys 1–40 characters; values are strings up to 500 characters. | `400` |
 | Unknown fields | Rejected. | `400` |
-| Batch `items` | 1–10 upload-form items. Base64 items aren't accepted. | `400` with `index` |
+| Batch `items` | 1–10 upload-form items. Base64 items aren't accepted. | `400` with `index` and `param` such as `items[2].size_bytes` |
 | Request body | Up to 10 MB of JSON. | `413 file_too_large` |
 | `Idempotency-Key` | 1–128 printable ASCII characters, no spaces. | `400` |
 | List `limit` | 1–100. Default 25. | `400` |
+| List `created_from`, `created_to` | A date (`2026-12-01`, a whole UTC day) or an RFC 3339 timestamp with `Z` or an offset. Inclusive. `created_from` must not be later than `created_to`. See [List image scans](/api-reference/image-authenticity/endpoints/list-scans). | `400` with `param` |
 
 - deepidv detects the file type from the bytes at submit (or at create for base64). A GIF is analyzed on its first frame.
 - The upload URL works for 15 minutes. A scan that isn't submitted within 1 hour of creation expires.

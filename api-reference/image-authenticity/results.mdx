@@ -218,7 +218,7 @@ A `FAILED` scan has `error.code` and `error.message`. The message is fixed text 
 | `IMAGE_UNREADABLE` | The image could not be read. It may be damaged or incomplete. | Yes | Check that the file isn't truncated or corrupt, re-export it, then create a new scan. |
 | `RESULT_UNAVAILABLE` | The analysis finished but its result could not be returned. Contact support with the scan id; do not resubmit. | No | Don't resubmit. Contact support with the scan ID. See [Troubleshooting](/api-reference/image-authenticity/troubleshooting#result_unavailable). |
 
-`RESULT_UNAVAILABLE` is shown only when you read a scan. The analysis finished, but its result can't be returned through the API yet, so the scan reads as `FAILED`. It can read as `COMPLETE` with a result later. Its webhook, if one was sent, was `authenticity.image.completed`.
+`RESULT_UNAVAILABLE` is shown only when you read a scan. In a list it counts as `FAILED`: it matches `status=FAILED`, not `status=COMPLETE` or a `verdict` filter. The analysis finished, but its result can't be returned through the API yet, so the scan reads as `FAILED`. It can read as `COMPLETE` with a result later. Its webhook, if one was sent, was `authenticity.image.completed`.
 
 ## The forensics.v1 result
 

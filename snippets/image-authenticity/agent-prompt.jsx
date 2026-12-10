@@ -44,6 +44,7 @@ GETTING RESULTS
 - Also implement polling as a fallback: GET /v1/authenticity/images/{id} every 3 seconds, backing off to 15 seconds, until the status is COMPLETE, FAILED, EXPIRED or DELETED.
   - A charged scan with no result by the processing time limit (see "Processing time limit" in results.md) is failed automatically with PROCESSING_FAILED, refunded, and sent as an authenticity.image.failed webhook. A result that arrives later is discarded. Submitting that scan again charges nothing and returns it FAILED; to retry, create a new scan.
   - Poll any scan you haven't heard about a few minutes after that limit, in case your endpoint missed the webhook.
+- To list scans, GET /v1/authenticity/images with optional status, verdict, external_id, created_from, created_to, limit (1-100, default 25) and cursor (next_cursor while has_more is true). created_from and created_to are inclusive and take a date (2026-12-01 = that whole UTC day) or an RFC 3339 timestamp with Z or an offset (URL-encode + as %2B). A scan that reads FAILED with RESULT_UNAVAILABLE is listed under status=FAILED.
 - Store the result JSON and the scan id with the claim. Never store preview_url: it expires after 15 minutes and is null in webhooks and in create and submit responses. Call GET for a fresh one when you show the image.
 
 SHOWING THE RESULT
@@ -63,10 +64,10 @@ DRAWING REGIONS
 - If preview_url is null or image_expired is true, show the numbered findings list without the image.
 
 ERRORS AND RETRIES
-- Errors look like {"error": "<message>", "code": "<code>"}, sometimes with extra fields (index, reason, limit, retry_after, detected_content_type, expected, actual). Branch on code, never on the message. Authentication errors can have no code, so branch on the HTTP status for those.
+- Errors look like {"error": "<message>", "code": "<code>"}, sometimes with extra fields (param, index, reason, limit, retry_after, detected_content_type, expected, actual). Branch on code, and for 400 also on param (the field, query parameter or header that is wrong, such as size_bytes, items[2].content_type or created_from). Never branch on the message text. Authentication errors can have no code, so branch on the HTTP status for those.
 - Retry with exponential backoff and jitter only on network errors, 429 rate_limited (wait for the Retry-After header first), 500 and 503, reusing the same Idempotency-Key.
 - Never retry other 4xx unchanged:
-  - 400 invalid_request, 413 file_too_large and 415 unsupported_media_type: show a clear message to the user.
+  - 400 invalid_request: fix the input named by param; if it came from a user upload, show a clear message. 413 file_too_large and 415 unsupported_media_type: show a clear message to the user.
   - 401, or 403 without a code (including {"message": "Forbidden"}): the API key is missing or invalid. Stop and alert an admin.
   - 403 authenticity_not_enabled or LIVE_API_ACCESS_REQUIRED: the account isn't set up for this. Alert an admin.
   - 402 insufficient_balance: alert an admin; nothing was charged. On submit, the scan stays AWAITING_UPLOAD, so submit again after a top-up within 1 hour of creating it.

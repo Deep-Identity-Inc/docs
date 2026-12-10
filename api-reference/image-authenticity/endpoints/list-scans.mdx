@@ -12,12 +12,26 @@ Only scans created through the API are listed. Scans run in the Admin Console ar
 
 | Query parameter | Description |
 |---|---|
-| `status` | One of `AWAITING_UPLOAD`, `PROCESSING`, `COMPLETE`, `FAILED`, `EXPIRED`, `DELETED`. |
-| `verdict` | One of `AUTHENTIC`, `INCONCLUSIVE`, `EDITED`, `AI_GENERATED`. Only `COMPLETE` scans have a verdict. |
+| `status` | One of `AWAITING_UPLOAD`, `PROCESSING`, `COMPLETE`, `FAILED`, `EXPIRED`, `DELETED`. Matches the status a scan reads as now: a scan shown as `FAILED` with `error.code` `RESULT_UNAVAILABLE` is listed under `FAILED`, not `COMPLETE`. |
+| `verdict` | One of `AUTHENTIC`, `INCONCLUSIVE`, `EDITED`, `AI_GENERATED`. Only `COMPLETE` scans whose `result.verdict` is this value match; scans without a `result`, including `RESULT_UNAVAILABLE` ones, never do. |
 | `external_id` | Exact match on the `external_id` you sent, up to 128 characters. Use it to find every scan for a claim, or to recover a scan after an interrupted create. A `DELETED` scan never matches: its `external_id` was erased. |
-| `created_from` | Only scans created at or after this time. |
-| `created_to` | Only scans created at or before this time. |
+| `created_from` | Only scans created at or after this time (inclusive). Send a date such as `2026-12-01`, which means 00:00:00.000 UTC that day, or an RFC 3339 timestamp with `Z` or an offset, such as `2026-12-01T00:00:00Z` or `2026-12-01T09:00:00+02:00`. Must not be later than `created_to`. |
+| `created_to` | Only scans created at or before this time (inclusive). Send a date such as `2026-12-31`, which means 23:59:59.999 UTC that day, or an RFC 3339 timestamp such as `2026-12-31T23:59:59Z` or `2026-12-31T18:00:00-05:00`. |
 | `limit` | Page size, 1–100. Default 25. |
 | `cursor` | The `next_cursor` from the previous page. Keep every other parameter the same while you page. |
 
-Stop when `has_more` is `false`. A malformed query parameter or `cursor` returns `400 invalid_request`. See [List response](/api-reference/image-authenticity/results#list-response) for the response fields.
+Dates are UTC days. To cover a local day, send timestamps with your offset instead.
+
+```bash
+# Every scan created in December 2026 (UTC), first page
+curl -sS "https://api.deepidv.com/v1/authenticity/images?created_from=2026-12-01&created_to=2026-12-31&limit=100" \
+  -H "x-api-key: $DEEPIDV_API_KEY"
+
+# Failed scans created on 1 December 2026 in Toronto (UTC-05:00)
+curl -sS "https://api.deepidv.com/v1/authenticity/images?status=FAILED&created_from=2026-12-01T00:00:00-05:00&created_to=2026-12-01T23:59:59.999-05:00" \
+  -H "x-api-key: $DEEPIDV_API_KEY"
+```
+
+URL-encode a `+` offset as `%2B`, for example `created_from=2026-12-01T09:00:00%2B02:00`; an unencoded `+` reads as a space and the request fails.
+
+Stop when `has_more` is `false`. A malformed query parameter or `cursor` returns `400 invalid_request` with `param` naming it, for example `{"error": "created_from must be at or before created_to", "code": "invalid_request", "param": "created_from"}` for a reversed range. A timestamp without `Z` or an offset, such as `2026-12-01T00:00:00`, also returns `400`. See [List response](/api-reference/image-authenticity/results#list-response) for the response fields.
