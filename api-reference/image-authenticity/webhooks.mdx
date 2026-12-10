@@ -189,7 +189,8 @@ def verify(raw_body: bytes, header: str, secret: str, tolerance_seconds: int = 3
     if t is None or not sigs or abs(int(time.time()) - t) > tolerance_seconds:
         return False
     expected = hmac.new(secret.encode(), f"{t}.".encode() + raw_body, hashlib.sha256).hexdigest()
-    return any(hmac.compare_digest(expected, sig) for sig in sigs)
+    # Compare bytes, so a junk non-ASCII header is a clean reject (400), not a TypeError (500).
+    return any(hmac.compare_digest(expected.encode(), sig.encode()) for sig in sigs)
 
 def handle(event: dict) -> None:
     scan = event["data"]
