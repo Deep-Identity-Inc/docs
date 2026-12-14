@@ -24,7 +24,8 @@
               "quickstart",
               "authentication",
               "services",
-              "sandbox"
+              "sandbox",
+              "changelog"
             ]
           },
           {
@@ -66,6 +67,10 @@
           {
             "group": "Specifications",
             "pages": ["api-reference/openapi-spec"]
+          },
+          {
+            "group": "Webhooks",
+            "pages": ["api-reference/webhooks/create","api-reference/webhooks/list","api-reference/webhooks/retrieve","api-reference/webhooks/update","api-reference/webhooks/delete","api-reference/webhooks/rotate-secret","api-reference/webhooks/test"]
           },
           {
             "group": "Sessions",
@@ -213,6 +218,7 @@
           {
             "group": "Guides",
             "pages": [
+              "integrate/web-embed",
               "integrate/bvn-selfie-signup",
               "integrate/ai-agent-integration",
               "integrate/verify-skill",

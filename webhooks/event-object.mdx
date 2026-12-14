@@ -13,6 +13,7 @@ Every webhook event has a top-level event ID, type, timestamp, and associated da
 {
   "id": "evt_f6c2c918",
   "type": "session.status.verified",
+  "livemode": true,
   "created_at": "2026-03-23T14:36:00.000Z",
   "data": {
     "id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
@@ -26,6 +27,7 @@ Every webhook event has a top-level event ID, type, timestamp, and associated da
 | `id` | string | Event identifier. Use it to deduplicate deliveries. The value is stable across retries |
 | `type` | string | The event type that triggered the webhook (e.g. `session.status.submitted`) |
 | `created_at` | string | ISO 8601 timestamp when the event was created. The value is stable across retries |
+| `livemode` | boolean | `true` for live events and `false` for sandbox events |
 | `data` | object | Data associated with the event. For session events, this follows the session object structure of the [Retrieve Session](/api-reference/sessions/retrieve-session) API |
 | `user` | object | Applicant details, included for session events when available |
 
@@ -33,6 +35,8 @@ Every webhook event has a top-level event ID, type, timestamp, and associated da
 
 | Event | Trigger |
 |-------|---------|
+| `session.started` | The applicant starts verification |
+| `session.completed` | The applicant finishes the verification steps. A decision can still be pending. |
 | `session.created` | A new verification session has been created |
 | `session.status.submitted` | An applicant has completed and submitted their verification session |
 | `session.status.verified` | A verification session has been marked as verified (via manual review or automatic rules) |

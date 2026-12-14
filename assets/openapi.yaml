@@ -7004,6 +7004,505 @@ components:
               example: org_per_second
   parameters: {}
 paths:
+  /v1/webhooks:
+    post:
+      summary: Create a webhook
+      tags:
+        - Webhooks
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                url:
+                  type: string
+                  maxLength: 2048
+                  format: uri
+                events:
+                  type: array
+                  items:
+                    type: string
+                  minItems: 1
+                  maxItems: 15
+                mode:
+                  type: string
+                  enum:
+                    - live
+                    - sandbox
+                legacy_signature:
+                  type: boolean
+              required:
+                - name
+                - url
+                - events
+              additionalProperties: false
+      responses:
+        "201":
+          description: Create a webhook
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  url:
+                    type: string
+                  events:
+                    type: array
+                    items:
+                      type: string
+                  mode:
+                    type: string
+                    enum:
+                      - live
+                      - sandbox
+                  status:
+                    type: string
+                    enum:
+                      - active
+                      - inactive
+                  signature_version:
+                    type: string
+                    enum:
+                      - legacy_and_v1
+                      - v1
+                  created_at:
+                    type: string
+                  updated_at:
+                    type: string
+                  secret_rotated_at:
+                    type:
+                      - string
+                      - "null"
+                  signing_secret:
+                    type: string
+                required:
+                  - id
+                  - name
+                  - url
+                  - events
+                  - mode
+                  - status
+                  - signature_version
+                  - created_at
+                  - updated_at
+                  - secret_rotated_at
+                  - signing_secret
+        "400":
+          description: Invalid request
+        "403":
+          description: API key or webhook mode is not allowed
+        "404":
+          description: Webhook not found or outside the caller's scope
+        "409":
+          description: Webhook cannot receive the requested test event
+    get:
+      summary: List webhooks
+      tags:
+        - Webhooks
+      security:
+        - ApiKeyAuth: []
+      responses:
+        "200":
+          description: List webhooks
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id:
+                          type: string
+                        name:
+                          type: string
+                        url:
+                          type: string
+                        events:
+                          type: array
+                          items:
+                            type: string
+                        mode:
+                          type: string
+                          enum:
+                            - live
+                            - sandbox
+                        status:
+                          type: string
+                          enum:
+                            - active
+                            - inactive
+                        signature_version:
+                          type: string
+                          enum:
+                            - legacy_and_v1
+                            - v1
+                        created_at:
+                          type: string
+                        updated_at:
+                          type: string
+                        secret_rotated_at:
+                          type:
+                            - string
+                            - "null"
+                      required:
+                        - id
+                        - name
+                        - url
+                        - events
+                        - mode
+                        - status
+                        - signature_version
+                        - created_at
+                        - updated_at
+                        - secret_rotated_at
+                required:
+                  - data
+        "400":
+          description: Invalid request
+        "403":
+          description: API key or webhook mode is not allowed
+        "404":
+          description: Webhook not found or outside the caller's scope
+        "409":
+          description: Webhook cannot receive the requested test event
+  /v1/webhooks/{id}:
+    get:
+      summary: Retrieve a webhook
+      tags:
+        - Webhooks
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Retrieve a webhook
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  url:
+                    type: string
+                  events:
+                    type: array
+                    items:
+                      type: string
+                  mode:
+                    type: string
+                    enum:
+                      - live
+                      - sandbox
+                  status:
+                    type: string
+                    enum:
+                      - active
+                      - inactive
+                  signature_version:
+                    type: string
+                    enum:
+                      - legacy_and_v1
+                      - v1
+                  created_at:
+                    type: string
+                  updated_at:
+                    type: string
+                  secret_rotated_at:
+                    type:
+                      - string
+                      - "null"
+                required:
+                  - id
+                  - name
+                  - url
+                  - events
+                  - mode
+                  - status
+                  - signature_version
+                  - created_at
+                  - updated_at
+                  - secret_rotated_at
+        "400":
+          description: Invalid request
+        "403":
+          description: API key or webhook mode is not allowed
+        "404":
+          description: Webhook not found or outside the caller's scope
+        "409":
+          description: Webhook cannot receive the requested test event
+    patch:
+      summary: Update a webhook
+      tags:
+        - Webhooks
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 120
+                url:
+                  type: string
+                  maxLength: 2048
+                  format: uri
+                events:
+                  type: array
+                  items:
+                    type: string
+                  minItems: 1
+                  maxItems: 15
+                status:
+                  type: string
+                  enum:
+                    - active
+                    - inactive
+                signature_version:
+                  type: string
+                  enum:
+                    - legacy_and_v1
+                    - v1
+              additionalProperties: false
+      responses:
+        "200":
+          description: Update a webhook
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  url:
+                    type: string
+                  events:
+                    type: array
+                    items:
+                      type: string
+                  mode:
+                    type: string
+                    enum:
+                      - live
+                      - sandbox
+                  status:
+                    type: string
+                    enum:
+                      - active
+                      - inactive
+                  signature_version:
+                    type: string
+                    enum:
+                      - legacy_and_v1
+                      - v1
+                  created_at:
+                    type: string
+                  updated_at:
+                    type: string
+                  secret_rotated_at:
+                    type:
+                      - string
+                      - "null"
+                required:
+                  - id
+                  - name
+                  - url
+                  - events
+                  - mode
+                  - status
+                  - signature_version
+                  - created_at
+                  - updated_at
+                  - secret_rotated_at
+        "400":
+          description: Invalid request
+        "403":
+          description: API key or webhook mode is not allowed
+        "404":
+          description: Webhook not found or outside the caller's scope
+        "409":
+          description: Webhook cannot receive the requested test event
+    delete:
+      summary: Delete a webhook
+      tags:
+        - Webhooks
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      responses:
+        "204":
+          description: Delete a webhook
+        "400":
+          description: Invalid request
+        "403":
+          description: API key or webhook mode is not allowed
+        "404":
+          description: Webhook not found or outside the caller's scope
+        "409":
+          description: Webhook cannot receive the requested test event
+  /v1/webhooks/{id}/rotate-secret:
+    post:
+      summary: Rotate a webhook signing secret
+      tags:
+        - Webhooks
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Rotate a webhook signing secret
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  url:
+                    type: string
+                  events:
+                    type: array
+                    items:
+                      type: string
+                  mode:
+                    type: string
+                    enum:
+                      - live
+                      - sandbox
+                  status:
+                    type: string
+                    enum:
+                      - active
+                      - inactive
+                  signature_version:
+                    type: string
+                    enum:
+                      - legacy_and_v1
+                      - v1
+                  created_at:
+                    type: string
+                  updated_at:
+                    type: string
+                  secret_rotated_at:
+                    type:
+                      - string
+                      - "null"
+                  signing_secret:
+                    type: string
+                required:
+                  - id
+                  - name
+                  - url
+                  - events
+                  - mode
+                  - status
+                  - signature_version
+                  - created_at
+                  - updated_at
+                  - secret_rotated_at
+                  - signing_secret
+        "400":
+          description: Invalid request
+        "403":
+          description: API key or webhook mode is not allowed
+        "404":
+          description: Webhook not found or outside the caller's scope
+        "409":
+          description: Webhook cannot receive the requested test event
+  /v1/webhooks/{id}/test:
+    post:
+      summary: Queue a test event
+      tags:
+        - Webhooks
+      security:
+        - ApiKeyAuth: []
+      parameters:
+        - schema:
+            type: string
+          required: true
+          name: id
+          in: path
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event_type:
+                  type: string
+              required:
+                - event_type
+              additionalProperties: false
+      responses:
+        "202":
+          description: Queue a test event
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum:
+                      - queued
+                required:
+                  - status
+        "400":
+          description: Invalid request
+        "403":
+          description: API key or webhook mode is not allowed
+        "404":
+          description: Webhook not found or outside the caller's scope
+        "409":
+          description: Webhook cannot receive the requested test event
   /v1/document/scan:
     post:
       tags:

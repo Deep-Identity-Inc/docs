@@ -45,12 +45,20 @@ After creating a webhook, deepidv generates a **signing secret** (prefixed with 
 Your signing secret is shown once after you create or reset it. If you lose it, reset it in the webhook settings. Resetting invalidates the previous secret.
 </Warning>
 
+## Live and sandbox endpoints
+
+Live endpoints receive live events and sandbox endpoints receive sandbox session events. Every signed event envelope carries `livemode`. Existing endpoints default to Live. Subscribe explicitly to `session.started` and `session.completed` to receive progress events.
+
+Use the [Webhooks API](/api-reference/webhooks/create) to manage endpoints, rotate signing secrets, or queue a synthetic test event. A sandbox API key only manages sandbox endpoints.
+
 ## Event types
 
 deepidv sends the following event types:
 
 | Event | Description |
 |-------|-------------|
+| `session.started` | The applicant starts verification |
+| `session.completed` | The applicant finishes the verification steps. A decision can still be pending. |
 | `session.created` | A new verification session has been created |
 | `session.status.submitted` | An applicant has completed and submitted their verification session |
 | `session.status.verified` | A verification session has been marked as verified |

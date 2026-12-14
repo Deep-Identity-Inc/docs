@@ -3,8 +3,6 @@ title: Web embed
 description: Embed DeepIDV verification in your web application
 ---
 
-This guide is for the private beta. Keep this page's URL private until the v1.1 documentation release; it is intentionally not listed in the docs navigation.
-
 ## How it works
 
 Your server creates the session and keeps the DeepIDV API key. It returns a short-lived, single-use client token to your page. The SDK sends that token to the embedded verification frame using a checked `postMessage` handshake. The frame exchanges it for a session-bound token and runs the workflow.
@@ -257,6 +255,14 @@ The top-level page's `Permissions-Policy` must not deny these features. For exam
 | `422 EMBED_UNSUPPORTED_STEPS` | Remove or replace the listed unsupported workflow steps, then create a new embed session. |
 | Session is complete but the client is unsure of the decision | Read the session from your backend or process its webhook. SDK events are not authoritative. |
 | Phone handoff does not resume on desktop | Keep the original desktop flow open and check whether the handoff expired. Create a new handoff from the flow if needed. |
+
+## Sandbox
+
+Use a sandbox API key and add your origin under **Developer Tools → Embed → Sandbox domains**. Follow the [sandbox setup](/sandbox#test-embedded-verify) to run the outcome picker and receive a sandbox webhook.
+
+## In-app browsers
+
+Browsers inside apps such as Instagram and Facebook can restrict camera access. If the camera cannot open, reopen your app’s page in Safari or Chrome and start verification again. If your live verification offers **Continue on phone**, use it to finish on another device.
 
 ## Security model
 

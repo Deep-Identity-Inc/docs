@@ -1,0 +1,6 @@
+---
+title: Queue a webhook test
+openapi: /assets/openapi.yaml POST /v1/webhooks/{id}/test
+---
+
+Send an event_type the endpoint subscribes to. A 202 confirms the sample was queued. Verify the actual delivery at your receiver.
