@@ -1,0 +1,76 @@
+---
+title: Create embedded session
+description: Create a workflow session for Embedded Verify
+---
+
+This API reference page is shared by direct URL during the private beta. It is not listed in the public API navigation.
+
+```http
+POST https://api.deepidv.com/v1/sessions
+```
+
+Create an embedded verification session. The request must use a server-side API key and an active workflow. Embedded sessions do not send email or SMS invitations.
+
+## Request body
+
+Send the existing Create Session fields needed by your workflow, plus these embed fields:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `embed` | boolean | Yes for this flow | Set to `true`. Omit or set to `false` to use the existing hosted session flow. |
+| `workflow_id` | string | Yes for embed | ID of an active workflow. |
+| `allowed_origin` | string | No | Narrows the client token to one exact HTTPS origin already configured for the organization. It cannot add an origin to the configured list. |
+| `send_email_invite` | boolean | No | Omit or set to `false`. `true` is rejected for embed sessions. |
+| `send_phone_invite` | boolean | No | Omit or set to `false`. `true` is rejected for embed sessions. |
+
+The applicant data and any other workflow-required values follow the regular Create Session contract. Keep the API key on your server.
+
+```bash
+curl -X POST "https://api.deepidv.com/v1/sessions" \
+  -H 'Content-Type: application/json' \
+  -H 'x-api-key: YOUR_SERVER_SIDE_API_KEY' \
+  -d '{
+    "email": "applicant@example.com",
+    "workflow_id": "YOUR_ACTIVE_WORKFLOW_ID",
+    "embed": true,
+    "send_email_invite": false,
+    "send_phone_invite": false
+  }'
+```
+
+## Response
+
+Embedded sessions expire 24 hours after creation, regardless of the workflow's expiry setting.
+
+The response includes the usual session fields plus `embed: true`, `client_token`, and `client_token_expires_at`. `client_token` is single-use and expires after 15 minutes. Return it only to the authenticated owner of the session. Store the session ID on your server and mint a fresh token when the user resumes.
+
+```json
+{
+  "id": "8b2e6f1a-0000-4000-8000-0000000000aa",
+  "session_url": "https://embed.deepidv.com/session/8b2e6f1a-0000-4000-8000-0000000000aa?oid=5c0f2d9e-0000-4000-8000-0000000000bb",
+  "expires_at": "2026-11-23T15:04:05.000Z",
+  "embed": true,
+  "client_token": "eyJ…",
+  "client_token_expires_at": "2026-11-22T15:19:05.000Z"
+}
+```
+
+## Errors
+
+| Status | Code | Meaning |
+|---|---|---|
+| `400` | `VALIDATION_ERROR` | Request body failed validation |
+| `400` | `EMBED_WORKFLOW_REQUIRED` | `embed: true` was sent without a workflow ID |
+| `400` | `EMBED_INVITES_NOT_SUPPORTED` | An email or SMS invite was requested |
+| `400` | `EMBED_ORIGIN_NOT_CONFIGURED` | `allowed_origin` is not an exact configured live origin |
+| `402` | `INSUFFICIENT_FUNDS` | Organization has insufficient credits |
+| `403` | `LIVE_API_ACCESS_REQUIRED` | Organization does not have Live API access |
+| `403` | `EMBED_NOT_AVAILABLE_IN_REGION` | Embedded Verify is not enabled in this region |
+| `403` | `EMBED_NOT_CONFIGURED` | Organization has no active embed origin configuration |
+| `403` | `EMBED_DISABLED` | Embed was disabled for the organization |
+| `404` | `WORKFLOW_NOT_FOUND` | Workflow does not exist or is not available to the organization |
+| `422` | `WORKFLOW_INACTIVE` | Workflow is not active |
+| `422` | `EMBED_UNSUPPORTED_STEPS` | Workflow contains one or more unsupported steps |
+| `503` | `EMBED_CONFIG_UNAVAILABLE` | Embed configuration could not be loaded |
+
+An `EMBED_UNSUPPORTED_STEPS` response includes the unsupported step IDs and reasons. See the [Supported steps](/integrate/web-embed#supported-steps) section in the private Web Embed guide.
