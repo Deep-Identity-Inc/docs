@@ -138,6 +138,26 @@ Add `<button id="verify">Verify identity</button><p id="status" aria-live="polit
 
 `onComplete` and other SDK callbacks are display signals, not verification decisions. Confirm the result on your server through webhooks or `GET /v1/sessions/{id}`.
 
+### When verification finishes
+
+The modal shows a short "You're all done" screen in your organization's branding, with a progress bar, then closes by itself after 3 seconds. `onComplete` fires as soon as that screen appears, so your server check can start right away. `onClose` fires when the modal is gone.
+
+```javascript
+const verify = createClient({
+  clientToken,
+  completion: { autoClose: true, delayMs: 3000 }, // the defaults
+  onComplete: ({ sessionId }) => startServerCheck(sessionId),
+  onClose: ({ reason }) => showNextStep(), // "auto" | "user" | "host" | "error"
+});
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `completion.delayMs` | `3000` | How long the done screen stays, from 0 to 30000 ms. `0` closes the modal the moment verification completes. |
+| `completion.autoClose` | `true` | Set to `false` to keep the done screen up, with a **Continue** button, until the applicant clicks it or your code calls `close()`. |
+
+`close()` works at any time. During the done screen it closes the modal at once. The applicant can also close early with **Close now** or the Escape key.
+
 ### React
 
 ```tsx
@@ -152,14 +172,15 @@ export function VerifyButton({ open, onClose }) {
         if (!response.ok) throw new Error("Unable to start verification");
         return (await response.json()).clientToken;
       }}
-      onComplete={onClose}
-      onCancel={onClose}
+      onClose={onClose}
     />
   );
 }
 ```
 
-`@deepidv/react` supports React 17 and later. The component opens a modal; `useDeepIDV(options)` is available when you want imperative `open()` and `close()` controls.
+`@deepidv/react` supports React 17 and later. The component opens a modal; `useDeepIDV(options)` is available when you want imperative `open()` and `close()` controls. It accepts the same `completion` and `onClose` options.
+
+Reset `open` in `onClose`, not `onComplete`. Setting `open` to `false` closes the modal at once and skips the done screen. `onClose` also fires after a cancellation.
 
 ## SDK events
 
@@ -174,7 +195,7 @@ Events contain session/UI progress only. They do not contain applicant data or a
 | `handoff.claimed` | Phone claimed the handoff | Update the desktop waiting view |
 | `handoff.completed` | Phone finished and desktop observed completion | Refresh UI state |
 | `handoff.expired` | Handoff expired before being claimed | Offer a new handoff |
-| `completed` | Flow reached a terminal UI state | Show a submitted/retry message; check the server for outcome |
+| `completed` | Flow reached a terminal UI state; the done screen is showing | Show a submitted/retry message; check the server for outcome |
 | `cancelled` | Applicant or host closed the flow | Offer resume or explain that the session remains resumable until expiry |
 | `error` | SDK or frame reported an error code | Show a safe message and offer recovery when appropriate |
 
