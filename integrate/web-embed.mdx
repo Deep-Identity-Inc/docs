@@ -156,7 +156,7 @@ const verify = createClient({
 | `completion.delayMs` | `3000` | How long the done screen stays, from 0 to 30000 ms. `0` closes the modal the moment verification completes. |
 | `completion.autoClose` | `true` | Set to `false` to keep the done screen up, with a **Continue** button, until the applicant clicks it or your code calls `close()`. |
 
-`close()` works at any time. During the done screen it closes the modal at once. The applicant can also close early with **Close now** or the Escape key.
+`close()` works at any time. During the done screen it closes the modal at once. The applicant can also close early with **Close now** or the Escape key. Failed, rejected and expired endings show a **Continue** button, so the applicant is never stuck when `autoClose` is `false`.
 
 ### React
 
@@ -180,7 +180,7 @@ export function VerifyButton({ open, onClose }) {
 
 `@deepidv/react` supports React 17 and later. The component opens a modal; `useDeepIDV(options)` is available when you want imperative `open()` and `close()` controls. It accepts the same `completion` and `onClose` options.
 
-Reset `open` in `onClose`, not `onComplete`. Setting `open` to `false` closes the modal at once and skips the done screen. `onClose` also fires after a cancellation.
+Reset `open` in `onClose`, not `onComplete`. Setting `open` to `false` closes the modal at once and skips the done screen. `onClose` fires whenever an open attempt ends (done, cancelled, or failed to open) and is always the last callback, so it is the one place to reset.
 
 ## SDK events
 
