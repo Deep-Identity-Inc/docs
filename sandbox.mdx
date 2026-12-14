@@ -64,7 +64,7 @@ Use the embedded test modal to simulate a decision.
 
 ### Other routes
 
-Endpoints outside of sessions, financial, and workflows (e.g., `/health`) pass through normally. The [iGaming checks](/api-reference/igaming/overview) (`/v1/igaming/*`) have no sandbox fixtures, and because sandbox keys can't create sessions they are effectively unavailable in sandbox — use a live key with a test workflow. [Image Authenticity](/api-reference/image-authenticity/sandbox) (`/v1/authenticity/images*`) accepts POST and DELETE with sandbox keys and returns fixture results.
+Endpoints outside of sessions, financial, and workflows (e.g., `/health`) pass through normally. The [iGaming checks](/api-reference/igaming/overview) (`/v1/igaming/*`) have no sandbox fixtures, and because sandbox keys cannot create hosted sessions, use a live key with a test workflow for these checks. [Image Authenticity](/api-reference/image-authenticity/sandbox) (`/v1/authenticity/images*`) accepts POST and DELETE with sandbox keys and returns fixture results.
 
 ---
 
