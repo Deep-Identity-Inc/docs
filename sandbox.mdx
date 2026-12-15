@@ -1,9 +1,9 @@
 ---
 title: Sandbox Mode
-description: Test your deepidv integration without consuming tokens or creating real sessions
+description: Test your deepidv integration without consuming credits
 ---
 
-> Sandbox mode lets you build and test your integration against the deepidv API using realistic dummy data — no tokens consumed, no real sessions created.
+> Sandbox mode lets you test with sample responses and simulated Embedded Verify sessions without consuming credits.
 
 ## How It Works
 
@@ -15,7 +15,7 @@ Sandbox mode is controlled by a special **Sandbox API Key**. When you make reque
 - Develop locally without consuming tokens or affecting production data
 
 <Info>
-  Sandbox keys behave identically to live keys for authentication — the only difference is what the API returns.
+  Use the `x-api-key` header for sandbox and live keys. Each endpoint defines what a sandbox key can do.
 </Info>
 
 ---
@@ -48,11 +48,11 @@ Sandbox API keys are not created automatically. You need to generate one from th
 
 ### GET requests — realistic test data
 
-All `GET` endpoints under `/v1/sessions`, `/v1/financial`, and `/v1/workflows` return realistic dummy data. You control which scenario you get by using **well-known test IDs**.
+GET endpoints under `/v1/sessions`, `/v1/financial`, and `/v1/workflows` return fixtures by default. Retrieving an owned sandbox embed session returns its saved state. You control which scenario you get by using **well-known test IDs**.
 
-### POST, PATCH, PUT, DELETE — blocked
+### Sandbox writes
 
-Write operations are not available in sandbox mode. Any non-GET request to a sandboxed route returns:
+Sandbox keys can create embedded sessions, mint replacement client tokens, and manage sandbox webhooks. Other writes under the sandbox fixture routes, including hosted session creation and status updates, return `403`:
 
 ```json
 {
@@ -60,13 +60,34 @@ Write operations are not available in sandbox mode. Any non-GET request to a san
 }
 ```
 
-This is intentional — sandbox mode is for reading and validating response shapes, not creating real records.
+Use the embedded test modal to simulate a decision.
 
 ### Other routes
 
-Endpoints outside of sessions, financial, and workflows (e.g., `/health`) pass through normally. The [iGaming checks](/api-reference/igaming/overview) (`/v1/igaming/*`) have no sandbox fixtures, and because sandbox keys can't create sessions they are effectively unavailable in sandbox — use a live key with a test workflow. [Image Authenticity](/api-reference/image-authenticity/sandbox) (`/v1/authenticity/images*`) accepts POST and DELETE with sandbox keys and returns fixture results.
+Endpoints outside of sessions, financial, and workflows (e.g., `/health`) pass through normally. The [iGaming checks](/api-reference/igaming/overview) (`/v1/igaming/*`) have no sandbox fixtures, and because sandbox keys cannot create hosted sessions, use a live key with a test workflow for these checks. [Image Authenticity](/api-reference/image-authenticity/sandbox) (`/v1/authenticity/images*`) accepts POST and DELETE with sandbox keys and returns fixture results.
 
 ---
+
+## Test Embedded Verify
+
+Create an account in the [Admin Console](https://app.deepidv.com), generate a sandbox key, and choose a workflow with steps that support [Embedded Verify](/integrate/web-embed). Sandbox works without live API access.
+
+1. In **Developer Tools → Embed**, switch **Allowed domains** to **Sandbox** and add the exact app origin. It saves as soon as you add it. For local testing, use an origin such as `http://localhost:3000`.
+2. In **Developer Tools → Webhooks**, add a **Sandbox** endpoint with a public HTTPS URL. Subscribe to `session.status.verified`, `session.status.rejected`, and `session.status.submitted`. Save the signing secret when it appears. You can also [create the endpoint through the API](/api-reference/webhooks/create).
+3. On your server, create an embed session using your sandbox key, workflow ID, saved origin, and made-up applicant details.
+
+```bash
+curl https://api.deepidv.com/v1/sessions \
+  -H "x-api-key: $DEEPIDV_SANDBOX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"embed":true,"workflow_id":"YOUR_WORKFLOW_ID","email":"applicant@example.com","first_name":"Test","last_name":"Applicant","allowed_origin":"http://localhost:3000"}'
+```
+
+4. Pass the returned `client_token` to your browser using the [Web SDK example](/integrate/web-embed#vanilla-javascript). Keep the sandbox key on your server. When reopening, mint a fresh client token with the sandbox key.
+5. Open the modal and select **Approve**, **Decline**, or **Needs review** under **Test mode**. The saved statuses are `VERIFIED`, `REJECTED`, and `SUBMITTED`. Test mode skips camera capture and phone handoff.
+6. [Verify the webhook signature](/webhooks/overview#verifying-webhooks), confirm `livemode: false`, and match `data.id` to the session. Deduplicate by event ID and use a separate sandbox receiver so simulations cannot trigger live actions.
+
+Sandbox sessions consume no credits and call no paid verification services. Use signed webhooks or `GET /v1/sessions/{id}` to confirm the outcome.
 
 ## Well-Known Test IDs
 

@@ -3,8 +3,6 @@ title: Web embed
 description: Embed DeepIDV verification in your web application
 ---
 
-This guide is for the private beta. Keep this page's URL private until the v1.1 documentation release; it is intentionally not listed in the docs navigation.
-
 ## How it works
 
 Your server creates the session and keeps the DeepIDV API key. It returns a short-lived, single-use client token to your page. The SDK sends that token to the embedded verification frame using a checked `postMessage` handshake. The frame exchanges it for a session-bound token and runs the workflow.
@@ -23,7 +21,7 @@ The browser events describe UI progress only. Use your configured webhook or you
 
 - Use an organization with **Live API enabled**, a server-side API key, and an active workflow. Embedded sessions require a workflow and do not send email or SMS invitations.
 - Allow the embed frame host, https://embed.deepidv.com, in your CSP and Permissions-Policy.
-- In Backoffice, open your organization's Embed settings and add each exact HTTPS origin that will host the flow (for example, `https://app.example.com`). Origins include scheme and port, and do not include a path. Localhost is for development only.
+- In **Developer Tools → Embed**, add each exact HTTPS origin that will host the flow under **Allowed domains → Live** (for example, `https://app.example.com`). Origins include scheme and port, and do not include a path. Localhost is for development only.
 - The configured origins are the allowlist. `allowed_origin` can narrow a token to one of those origins; it cannot add a new origin.
 - Choose a region that has Embed enabled. The signed client token includes the correct embed host, so the SDK does not need a region setting. EU availability is coming; no launch date is promised here.
 
@@ -140,6 +138,26 @@ Add `<button id="verify">Verify identity</button><p id="status" aria-live="polit
 
 `onComplete` and other SDK callbacks are display signals, not verification decisions. Confirm the result on your server through webhooks or `GET /v1/sessions/{id}`.
 
+### When verification finishes
+
+The modal shows a short "You're all done" screen in your organization's branding, with a progress bar, then closes by itself after 3 seconds. `onComplete` fires as soon as that screen appears, so your server check can start right away. `onClose` fires when the modal is gone.
+
+```javascript
+const verify = createClient({
+  clientToken,
+  completion: { autoClose: true, delayMs: 3000 }, // the defaults
+  onComplete: ({ sessionId }) => startServerCheck(sessionId),
+  onClose: ({ reason }) => showNextStep(), // "auto" | "user" | "host" | "error"
+});
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `completion.delayMs` | `3000` | How long the done screen stays, from 0 to 30000 ms. `0` closes the modal the moment verification completes. |
+| `completion.autoClose` | `true` | Set to `false` to keep the done screen up, with a **Continue** button, until the applicant clicks it or your code calls `close()`. |
+
+`close()` works at any time. During the done screen it closes the modal at once. The applicant can also close early with **Close now** or the Escape key. Failed, rejected and expired endings show a **Continue** button, so the applicant is never stuck when `autoClose` is `false`.
+
 ### React
 
 ```tsx
@@ -154,14 +172,15 @@ export function VerifyButton({ open, onClose }) {
         if (!response.ok) throw new Error("Unable to start verification");
         return (await response.json()).clientToken;
       }}
-      onComplete={onClose}
-      onCancel={onClose}
+      onClose={onClose}
     />
   );
 }
 ```
 
-`@deepidv/react` supports React 17 and later. The component opens a modal; `useDeepIDV(options)` is available when you want imperative `open()` and `close()` controls.
+`@deepidv/react` supports React 17 and later. The component opens a modal; `useDeepIDV(options)` is available when you want imperative `open()` and `close()` controls. It accepts the same `completion` and `onClose` options.
+
+Reset `open` in `onClose`, not `onComplete`. Setting `open` to `false` closes the modal at once and skips the done screen. `onClose` fires whenever an open attempt ends (done, cancelled, or failed to open) and is always the last callback, so it is the one place to reset.
 
 ## SDK events
 
@@ -176,7 +195,7 @@ Events contain session/UI progress only. They do not contain applicant data or a
 | `handoff.claimed` | Phone claimed the handoff | Update the desktop waiting view |
 | `handoff.completed` | Phone finished and desktop observed completion | Refresh UI state |
 | `handoff.expired` | Handoff expired before being claimed | Offer a new handoff |
-| `completed` | Flow reached a terminal UI state | Show a submitted/retry message; check the server for outcome |
+| `completed` | Flow reached a terminal UI state; the done screen is showing | Show a submitted/retry message; check the server for outcome |
 | `cancelled` | Applicant or host closed the flow | Offer resume or explain that the session remains resumable until expiry |
 | `error` | SDK or frame reported an error code | Show a safe message and offer recovery when appropriate |
 
@@ -257,6 +276,14 @@ The top-level page's `Permissions-Policy` must not deny these features. For exam
 | `422 EMBED_UNSUPPORTED_STEPS` | Remove or replace the listed unsupported workflow steps, then create a new embed session. |
 | Session is complete but the client is unsure of the decision | Read the session from your backend or process its webhook. SDK events are not authoritative. |
 | Phone handoff does not resume on desktop | Keep the original desktop flow open and check whether the handoff expired. Create a new handoff from the flow if needed. |
+
+## Sandbox
+
+Use a sandbox API key and add your origin under **Developer Tools → Embed → Allowed domains → Sandbox**. Follow the [sandbox setup](/sandbox#test-embedded-verify) to run the outcome picker and receive a sandbox webhook.
+
+## In-app browsers
+
+Browsers inside apps such as Instagram and Facebook can restrict camera access. If the camera cannot open, reopen your app’s page in Safari or Chrome and start verification again. If your live verification offers **Continue on phone**, use it to finish on another device.
 
 ## Security model
 
