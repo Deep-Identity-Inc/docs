@@ -72,7 +72,7 @@ Endpoints outside of sessions, financial, and workflows (e.g., `/health`) pass t
 
 Create an account in the [Admin Console](https://app.deepidv.com), generate a sandbox key, and choose a workflow with steps that support [Embedded Verify](/integrate/web-embed). Sandbox works without live API access.
 
-1. In **Developer Tools → Embed**, add the exact app origin to **Sandbox domains**, then save. For local testing, use an origin such as `http://localhost:3000`.
+1. In **Developer Tools → Embed**, switch **Allowed domains** to **Sandbox** and add the exact app origin. It saves as soon as you add it. For local testing, use an origin such as `http://localhost:3000`.
 2. In **Developer Tools → Webhooks**, add a **Sandbox** endpoint with a public HTTPS URL. Subscribe to `session.status.verified`, `session.status.rejected`, and `session.status.submitted`. Save the signing secret when it appears. You can also [create the endpoint through the API](/api-reference/webhooks/create).
 3. On your server, create an embed session using your sandbox key, workflow ID, saved origin, and made-up applicant details.
 

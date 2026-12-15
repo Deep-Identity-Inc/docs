@@ -21,7 +21,7 @@ The browser events describe UI progress only. Use your configured webhook or you
 
 - Use an organization with **Live API enabled**, a server-side API key, and an active workflow. Embedded sessions require a workflow and do not send email or SMS invitations.
 - Allow the embed frame host, https://embed.deepidv.com, in your CSP and Permissions-Policy.
-- In Backoffice, open your organization's Embed settings and add each exact HTTPS origin that will host the flow (for example, `https://app.example.com`). Origins include scheme and port, and do not include a path. Localhost is for development only.
+- In **Developer Tools → Embed**, add each exact HTTPS origin that will host the flow under **Allowed domains → Live** (for example, `https://app.example.com`). Origins include scheme and port, and do not include a path. Localhost is for development only.
 - The configured origins are the allowlist. `allowed_origin` can narrow a token to one of those origins; it cannot add a new origin.
 - Choose a region that has Embed enabled. The signed client token includes the correct embed host, so the SDK does not need a region setting. EU availability is coming; no launch date is promised here.
 
@@ -279,7 +279,7 @@ The top-level page's `Permissions-Policy` must not deny these features. For exam
 
 ## Sandbox
 
-Use a sandbox API key and add your origin under **Developer Tools → Embed → Sandbox domains**. Follow the [sandbox setup](/sandbox#test-embedded-verify) to run the outcome picker and receive a sandbox webhook.
+Use a sandbox API key and add your origin under **Developer Tools → Embed → Allowed domains → Sandbox**. Follow the [sandbox setup](/sandbox#test-embedded-verify) to run the outcome picker and receive a sandbox webhook.
 
 ## In-app browsers
 
