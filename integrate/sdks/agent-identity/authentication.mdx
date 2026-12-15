@@ -1,0 +1,65 @@
+---
+title: "Authentication"
+description: "The three credentials in the Agent Identity SDK: the organization API key for operators, getai login for the CLI, and the private key for an AI agent."
+---
+
+There are three credentials, and each belongs to a different role. Keep them apart.
+
+| Credential | Held by | Used for |
+| ---------- | ------- | -------- |
+| **Organization API key** | Your backend (the operator) | Registering and managing AI agents from code. |
+| **`getai login` session** | You, in a terminal | Managing AI agents with the `getai` CLI. |
+| **AI agent private key** | The running AI agent | Signing in to getai and signing requests. |
+
+<Warning>
+  Never give the organization API key to an AI agent. An AI agent in production needs only its ASID and its own private key.
+</Warning>
+
+## What your organization needs first
+
+- **A completed verification (VOC).** Until it's done, registering an AI agent fails with `VocRequiredError`. `getai voc` tells you where you stand: it exits 0 when it's satisfied and 1 when it isn't.
+- **The Agent Pay entitlement.** Without it, calls fail with `NotEntitledError`.
+
+## The organization API key
+
+Get an API key from the [API Authentication](/authentication) page in your deepidv account. Give it to the client in one of two ways:
+
+```python
+from getai_sdk import GetaiClient
+
+client = GetaiClient()                       # reads GETAI_API_KEY
+client = GetaiClient(api_key="...")          # or pass it explicitly
+```
+
+Read it from an environment variable or a secret store, never from your source code. The key is never printed: it's hidden from `repr()` and from every error message.
+
+## The CLI session
+
+`getai login` opens your browser to sign in with your deepidv account. It doesn't use the API key.
+
+```bash
+getai login
+```
+
+- The session lasts 30 days.
+- The credentials are stored in `~/.config/getai/credentials.json` (`%APPDATA%\getai` on Windows), readable by you only. The CLI refuses to use the file if other users can read it.
+- `getai logout` ends the session on the server and deletes the file.
+
+See [CLI](/integrate/sdks/agent-identity/cli) for details and for logging in on a machine without a browser.
+
+## The AI agent's private key
+
+The operator generates the key, registers only its public half, and gives the private half to the running AI agent.
+
+```python
+from getai_sdk import AgentIdentity, AgentKey
+
+key = AgentKey.from_env("GETAI_PRIVATE_KEY")   # the PEM text; or AgentKey.from_file(path)
+identity = AgentIdentity("ASID-AGT-3F9A1C0B7E42", key)
+```
+
+- Files are written with mode 0600, and `to_file()` won't overwrite a key unless you pass `overwrite=True`.
+- getai never has your private key and can't recover it. If you lose the only key, add a new one from the operator side.
+- Don't commit key files. Add `*.pem` to your `.gitignore`.
+
+See [AI agent authentication](/integrate/sdks/agent-identity/ai-agent-authentication) for how the agent uses the key.

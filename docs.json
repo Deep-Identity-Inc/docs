@@ -250,6 +250,189 @@
                 ]
               }
             ]
+          },
+          {
+            "group": "iOS",
+            "icon": "apple",
+            "pages": [
+              {
+                "group": "Get started",
+                "pages": [
+                  "integrate/sdks/ios/overview",
+                  "integrate/sdks/ios/quickstart",
+                  "integrate/sdks/ios/installation",
+                  "integrate/sdks/ios/choose-an-integration",
+                  "integrate/sdks/ios/ai-agents"
+                ]
+              },
+              {
+                "group": "Workflows",
+                "pages": [
+                  "integrate/sdks/ios/workflows/run-a-workflow",
+                  "integrate/sdks/ios/workflows/resuming",
+                  "integrate/sdks/ios/workflows/results",
+                  "integrate/sdks/ios/workflows/failures"
+                ]
+              },
+              {
+                "group": "Components",
+                "pages": [
+                  "integrate/sdks/ios/document-capture",
+                  "integrate/sdks/ios/document-capture-screens",
+                  "integrate/sdks/ios/selfie",
+                  "integrate/sdks/ios/face-liveness",
+                  "integrate/sdks/ios/re-verification",
+                  "integrate/sdks/ios/drop-in-verification"
+                ]
+              },
+              {
+                "group": "Headless API",
+                "pages": [
+                  "integrate/sdks/ios/headless/document-and-identity",
+                  "integrate/sdks/ios/headless/liveness",
+                  "integrate/sdks/ios/headless/igaming"
+                ]
+              },
+              {
+                "group": "Customize",
+                "pages": [
+                  "integrate/sdks/ios/branding",
+                  "integrate/sdks/ios/languages",
+                  "integrate/sdks/ios/camera"
+                ]
+              },
+              {
+                "group": "Production",
+                "pages": [
+                  "integrate/sdks/ios/security-and-api-keys",
+                  "integrate/sdks/ios/proxy-mode",
+                  "integrate/sdks/ios/privacy",
+                  "integrate/sdks/ios/troubleshooting"
+                ]
+              },
+              {
+                "group": "Reference",
+                "pages": [
+                  "integrate/sdks/ios/reference/configuration",
+                  "integrate/sdks/ios/reference/errors",
+                  "integrate/sdks/ios/reference/results",
+                  "integrate/sdks/ios/reference/changelog",
+                  "integrate/sdks/ios/reference/migrating-to-1-3"
+                ]
+              }
+            ]
+          },
+          {
+            "group": "Android",
+            "icon": "android",
+            "pages": [
+              {
+                "group": "Get started",
+                "pages": [
+                  "integrate/sdks/android/overview",
+                  "integrate/sdks/android/quickstart",
+                  "integrate/sdks/android/installation",
+                  "integrate/sdks/android/choose-an-integration",
+                  "integrate/sdks/android/ai-agents"
+                ]
+              },
+              {
+                "group": "Workflows",
+                "pages": [
+                  "integrate/sdks/android/workflows/run-a-workflow",
+                  "integrate/sdks/android/workflows/resuming",
+                  "integrate/sdks/android/workflows/results",
+                  "integrate/sdks/android/workflows/failures"
+                ]
+              },
+              {
+                "group": "Components",
+                "pages": [
+                  "integrate/sdks/android/document-capture",
+                  "integrate/sdks/android/document-capture-screens",
+                  "integrate/sdks/android/selfie",
+                  "integrate/sdks/android/face-liveness",
+                  "integrate/sdks/android/re-verification",
+                  "integrate/sdks/android/drop-in-verification"
+                ]
+              },
+              {
+                "group": "Headless API",
+                "pages": [
+                  "integrate/sdks/android/headless/document-and-identity",
+                  "integrate/sdks/android/headless/liveness",
+                  "integrate/sdks/android/headless/igaming"
+                ]
+              },
+              {
+                "group": "Customize",
+                "pages": [
+                  "integrate/sdks/android/branding",
+                  "integrate/sdks/android/languages",
+                  "integrate/sdks/android/camera"
+                ]
+              },
+              {
+                "group": "Production",
+                "pages": [
+                  "integrate/sdks/android/security-and-api-keys",
+                  "integrate/sdks/android/proxy-mode",
+                  "integrate/sdks/android/privacy",
+                  "integrate/sdks/android/troubleshooting"
+                ]
+              },
+              {
+                "group": "Reference",
+                "pages": [
+                  "integrate/sdks/android/reference/configuration",
+                  "integrate/sdks/android/reference/errors",
+                  "integrate/sdks/android/reference/results",
+                  "integrate/sdks/android/reference/changelog"
+                ]
+              }
+            ]
+          },
+          {
+            "group": "Agent Identity SDK",
+            "icon": "fingerprint",
+            "pages": [
+              {
+                "group": "Get started",
+                "pages": [
+                  "integrate/sdks/agent-identity/overview",
+                  "integrate/sdks/agent-identity/concepts",
+                  "integrate/sdks/agent-identity/quickstart",
+                  "integrate/sdks/agent-identity/authentication",
+                  "integrate/sdks/agent-identity/configuration"
+                ]
+              },
+              {
+                "group": "Guides",
+                "pages": [
+                  "integrate/sdks/agent-identity/operating-ai-agents",
+                  "integrate/sdks/agent-identity/ai-agent-authentication",
+                  "integrate/sdks/agent-identity/request-attestation",
+                  "integrate/sdks/agent-identity/cli"
+                ]
+              },
+              {
+                "group": "Production",
+                "pages": [
+                  "integrate/sdks/agent-identity/security",
+                  "integrate/sdks/agent-identity/troubleshooting"
+                ]
+              },
+              {
+                "group": "Reference",
+                "pages": [
+                  "integrate/sdks/agent-identity/reference/clients",
+                  "integrate/sdks/agent-identity/reference/agent-key-and-identity",
+                  "integrate/sdks/agent-identity/reference/lookup-and-verification",
+                  "integrate/sdks/agent-identity/reference/models",
+                  "integrate/sdks/agent-identity/reference/errors"
+                ]
+              }
+            ]
           }
         ]
       },

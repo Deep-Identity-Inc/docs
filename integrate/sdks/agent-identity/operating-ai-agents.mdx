@@ -1,0 +1,218 @@
+---
+title: "Operating AI agents"
+description: "Register AI agents, manage their keys, rotate without downtime, and handle lost or leaked keys with the Agent Identity SDK and the getai CLI."
+---
+
+This page is for the operator: the organization that registers AI agents, holds their keys, and turns them off. It covers the life of an AI agent from registration to revocation, how to manage its keys, and what to do when something goes wrong. Everything here works the same from Python (`GetaiClient`, or `AsyncGetaiClient` with `await`) and from the `getai` command line tool, which is noted where the two differ.
+
+## What you need
+
+- An **organization API key**, from your deepidv account. The library reads it from `GETAI_API_KEY`, or you pass `GetaiClient(api_key="...")`. The CLI doesn't use it: you sign in with `getai login` instead.
+- A completed **verification (VOC)** of your organization. Until it's done, registering an AI agent fails with `VocRequiredError`. `getai voc` tells you where you stand (it exits 0 when satisfied and 1 when not).
+- The **Agent Pay entitlement** on your organization. Without it, calls fail with `NotEntitledError`.
+
+An AI agent in production never gets the API key. It only needs its ASID and its own private key (see [Agent authentication](/integrate/sdks/agent-identity/ai-agent-authentication)).
+
+## The life of an AI agent
+
+```
+   register --> active <--- resume ---+
+                  |                   |
+                  +----- suspend --> suspended
+
+   revoke --> revoked  (permanent)
+```
+
+| State | What it means |
+| ----- | ------------- |
+| `active` | The AI agent can authenticate, and tool providers that check it will accept it. |
+| `suspended` | Turned off for now. Tool providers refuse its signed requests as `not_active`. You can `resume` it. |
+| `revoked` | Turned off for good, and all its keys are revoked. It can't be resumed. Register a new AI agent instead. |
+
+Use **suspend** when you want to stop an AI agent quickly and think afterwards. Use **revoke** when it's retired or its identity can't be trusted any more.
+
+## Registering an AI agent
+
+```python
+from getai_sdk import GetaiClient, VocRequiredError
+
+client = GetaiClient()
+
+try:
+    agent = client.agents.register(
+        name="invoice-bot",
+        description="Pays supplier invoices",
+        self_asserted={"vendor": "Acme", "model": "claude-sonnet-5-5", "version": "2.1"},
+    )
+except VocRequiredError as err:
+    print(err.reason)  # "no_admin_user", "no_verification_session" or "no_passing_session"
+    raise
+
+print(agent.asid)  # for example ASID-AGT-3F9A1C0B7E42
+```
+
+The same from the CLI:
+
+```bash
+getai agents register --name invoice-bot --key-out invoice-bot.pem
+```
+
+| Field | Rules |
+| ----- | ----- |
+| `name` | 1 to 80 characters after trimming. |
+| `description` | Optional, up to 500 characters. |
+| `self_asserted` | Optional. Only `vendor`, `model`, `version`, `homepage` and `contact`, each up to 200 characters. |
+
+`self_asserted` holds labels that you write. `vendor`, `model`, `version` and `homepage` are readable by anyone through the public lookup, and `contact` is never published there. It isn't verified, and tool providers are told to treat it that way. Don't put anything secret in it.
+
+Registering is safe to retry: the SDK sends an idempotency key, so a network failure and a retry won't create two AI agents. Bad input is refused before any request is sent, with an `InvalidInputError` whose `field` names the problem.
+
+A new AI agent has no key and can't authenticate until you add one.
+
+## Keys
+
+An AI agent proves who it is with a key pair. The **private half stays with the AI agent**. Only the **public half** (a JWK) is sent to getai. The SDK refuses to send anything that holds private key material.
+
+| Rule | Value |
+| ---- | ----- |
+| Algorithms | Ed25519 (`EdDSA`, the default) and EC P-256 (`ES256`). |
+| Lifetime | 90 days at most. `expires_at` defaults to that maximum. |
+| Active keys at once | Two at most. Adding a third fails with a `ConflictError`. |
+| `label` | Optional, 1 to 80 characters, to tell keys apart. |
+
+```python
+from getai_sdk import AgentKey
+
+key = AgentKey.generate()  # or AgentKey.generate("ES256")
+key.to_file("invoice-bot.pem")  # mode 0600; refuses to overwrite an existing file
+
+added = client.keys.add(agent.asid, key.public_jwk, label="prod-2026-12")
+
+print(added.kid, added.expires_at)
+```
+
+From the CLI: `getai keys add ASID --generate --out key.pem`, or `--public-key PATH` to register a key you generated elsewhere (a JWK or a PEM public key file).
+
+List and inspect keys at any time:
+
+```python
+for key in client.keys.list(agent.asid):
+    print(key.kid, key.alg, key.status, key.label, key.expires_at)
+```
+
+A key's `status` is `active`, `revoked` or `expired`.
+
+### Storing the private key
+
+- Write it with `AgentKey.to_file(path)`, which creates the file readable by you only and writes it once. Replacing an existing key needs `overwrite=True`, and the old key is replaced atomically.
+- Hand it to the running AI agent through a secret store or an environment variable (`AgentKey.from_env("GETAI_PRIVATE_KEY")` reads the PEM text), not through your source code.
+- Don't commit it. Add `*.pem` to your `.gitignore`.
+- **getai never has your private key and can't recover it.** If you lose the only key of an AI agent, add a new key with `keys add` (you manage the AI agent with the API key, so you can) and revoke the lost one.
+
+### Rotating a key without downtime
+
+Because an AI agent can hold two active keys, you can replace a key without a gap: add the new key, check that it works, then revoke the old one. The AI agent keeps working throughout.
+
+The command does all of it:
+
+```bash
+getai keys rotate ASID --out new-key.pem
+```
+
+It refuses to start unless the AI agent is `active` and has exactly one active key, it writes the new private key to the file, adds the public key, checks that the new key can get a token, and only then revokes the old key. If any step fails, it stops without revoking anything and tells you what to do next.
+
+From Python, the same steps:
+
+```python
+import os
+
+from getai_sdk import AgentIdentity, AgentKey, GetaiClient
+
+client = GetaiClient()
+agent = client.agents.get(asid)
+
+old = next(k for k in client.keys.list(asid) if k.status == "active")
+
+new_key = AgentKey.generate()
+new_key.to_file("new-key.pem")  # save it before the registry hears of it
+
+added = client.keys.add(asid, new_key.public_jwk, label="rotated")
+
+# Prove the new key works before the old one goes away.
+AgentIdentity(asid, new_key, dpop=agent.require_dpop).token()
+
+client.keys.revoke(asid, old.kid, reason="rotated")
+```
+
+Then give the new private key to the running AI agent and restart it. Until you revoke the old key, both work, so you can do that part at your own pace: revoke only once the AI agent is running on the new key.
+
+Rotate before keys expire. A simple check you can run on a schedule:
+
+```python
+from datetime import datetime, timedelta, timezone
+
+soon = datetime.now(timezone.utc) + timedelta(days=14)
+
+for agent in client.agents.list(status="active"):
+    for key in client.keys.list(agent.asid):
+        if key.status == "active" and key.expires_at < soon:
+            print(f"{agent.asid} key {key.kid} expires {key.expires_at:%Y-%m-%d}")
+```
+
+## Suspending, resuming and revoking
+
+```python
+client.agents.suspend(asid, reason="investigating odd traffic")
+client.agents.resume(asid)
+client.agents.revoke(asid, reason="retired")  # permanent
+```
+
+From the CLI: `getai agents suspend ASID --reason ...`, `getai agents resume ASID`, and `getai agents revoke ASID --reason ... [--yes]`. Revoking asks for confirmation first unless you pass `--yes`.
+
+`reason` is optional and up to 500 characters.
+
+Revoking a single key is separate: `client.keys.revoke(asid, kid, reason=...)` or `getai keys revoke ASID KID`. Revoking the **only** active key leaves the AI agent unable to authenticate until you add another, so the CLI asks first.
+
+## Finding your AI agents
+
+```python
+for agent in client.agents.list(status="active"):
+    print(agent.asid, agent.name, agent.status, agent.active_key_count)
+
+one = client.agents.get(asid)
+```
+
+`list` follows the pages for you. `limit` sets the page size (1 to 50), not the total. `status` is `active`, `suspended` or `revoked`. From the CLI: `getai agents list [--status active] [--limit N]` and `getai agents show ASID`, with `--json` for scripts.
+
+To change an AI agent's name or whether it must use DPoP-bound tokens, use `getai agents update ASID --name NAME` or `--require-dpop` / `--no-require-dpop`. These updates are available from the CLI in this version.
+
+## When something goes wrong
+
+| Situation | What to do |
+| --------- | ---------- |
+| A private key leaked or is suspected leaked | Add a new key, move the AI agent to it, then revoke the leaked key (`keys revoke`). If you need to stop the AI agent right now, `suspend` it first and rotate afterwards. |
+| The only key was lost | Add a new key with `keys add` and give it to the AI agent. Revoke the lost key. |
+| An AI agent misbehaves | `suspend` it. Tool providers that verify attestations refuse it at once. `resume` it when it's fixed. |
+| An AI agent is retired | `revoke` it. This is permanent. |
+| A key is about to expire | Rotate it (above). An expired key can't authenticate. |
+| `keys add` says the AI agent has two active keys | Revoke one first, then add the new one. |
+
+## Errors you may meet
+
+| Error | When |
+| ----- | ---- |
+| `VocRequiredError` (`.reason`) | Your organization's verification isn't complete. |
+| `NotEntitledError` | The organization doesn't have Agent Pay. |
+| `OperatorSuspendedError` | Your organization's access has been suspended. |
+| `AuthenticationError` | The API key is wrong or revoked. |
+| `NotFoundError` | No such AI agent or key in your organization. |
+| `ConflictError` | A third active key, a duplicate key, or a change the AI agent's state doesn't allow (for example adding a key to a revoked AI agent). |
+| `InvalidInputError` (`.field`) | A bad name, description, label, expiry or public key, caught before or after the request. |
+| `RateLimitError` (`.retry_after`) | Too many requests. The SDK retries on its own first. |
+| `TransportError` | The network failed or the answer was unreadable. |
+
+See [Errors](/integrate/sdks/agent-identity/reference/errors) for how they relate. Every error derives from `GetaiError`.
+
+## Other environments
+
+The SDK talks to production by default. To manage AI agents in a development or staging environment, set `GETAI_BASE_URL` (and, for `getai login`, `GETAI_MCP_BASE_URL`) to that environment's hosts. An AI agent registered in one environment doesn't exist in another, so a tool provider must look it up in the same environment (`GETAI_PROOF_API`).

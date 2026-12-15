@@ -1,0 +1,62 @@
+---
+title: "Configuration"
+description: "Environment variables, client options, timeouts, retries and environments for the Agent Identity SDK."
+---
+
+## Environment variables
+
+| Variable | Used by | Meaning |
+| -------- | ------- | ------- |
+| `GETAI_API_KEY` | `GetaiClient`, `AsyncGetaiClient` | The organization API key, if you don't pass `api_key=`. |
+| `GETAI_PRIVATE_KEY` | `AgentKey.from_env()` | The AI agent's private key as PEM text. You can name another variable. |
+| `GETAI_BASE_URL` | Clients, `getai login` | The management API. Default `https://api.deepidv.com/v1`. |
+| `GETAI_MCP_BASE_URL` | `AgentIdentity`, `getai login` | The MCP and OAuth host. Default `https://mcp.deepidv.com`. |
+| `GETAI_PROOF_API` | `lookup()`, `verify_attestation()` | The public lookup service. Default `https://api.proof.deepidv.com`. |
+
+An argument you pass in code always wins over an environment variable.
+
+## Client options
+
+```python
+GetaiClient(
+    api_key=None,       # defaults to GETAI_API_KEY
+    base_url=None,      # defaults to GETAI_BASE_URL, then production
+    timeout=None,       # seconds; default 30
+    max_retries=None,   # default 2
+)
+```
+
+`AsyncGetaiClient` takes the same options. Both are context managers (`with` and `async with`) that close their connections when you're done.
+
+`AgentIdentity(asid, key, *, dpop=True, base_url=None, resource_url=None, timeout=None)` takes its own options, described in [AI agent authentication](/integrate/sdks/agent-identity/ai-agent-authentication).
+
+| Option | Rule |
+| ------ | ---- |
+| `timeout` | A positive, finite number of seconds. |
+| `max_retries` | Zero or more. |
+| `base_url` | An `https` URL (plain `http` is allowed only for `localhost`), with no query string, fragment or credentials. |
+
+## Retries and idempotency
+
+Failed calls are retried up to `max_retries` times, with exponential backoff and jitter, on:
+
+- HTTP `429`, `502`, `503` and `504`,
+- network errors.
+
+`Retry-After` is honored, capped at 30 seconds. A `POST` is only retried when it carries an idempotency key. The SDK sends one for `agents.register`, so a retry can't create a second AI agent. Redirects are never followed, so your API key can't be sent to another host.
+
+## Environments
+
+The defaults are production. To work against a development or staging environment, set the three URL variables to that environment's hosts:
+
+```bash
+export GETAI_BASE_URL="https://api.dev.example/v1"
+export GETAI_MCP_BASE_URL="https://mcp.dev.example"
+export GETAI_PROOF_API="https://proof.dev.example"
+```
+
+An AI agent registered in one environment doesn't exist in another. Look it up in the environment where it was registered.
+
+## Sync and async
+
+Every client has an async twin: `GetaiClient` and `AsyncGetaiClient`, `lookup` and `async_lookup`, `verify_attestation` and `async_verify_attestation`. `AgentIdentity` has both `token()` and `atoken()`, and its auth objects work with sync and async `httpx` clients.

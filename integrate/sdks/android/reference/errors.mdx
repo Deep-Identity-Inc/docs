@@ -1,0 +1,109 @@
+---
+title: Errors
+description: "DeepIDVException in the Android SDK: every error kind and API error code, what it means, what the user sees, and what your app should do."
+---
+
+Every error the SDK reports is a `DeepIDVException`. Headless methods throw it; screens pass it to `onResult` as a `Result.failure`. Branch on `kind` for the class of error and on `apiCode` for the exact server reason.
+
+```kotlin
+result.onFailure { throwable ->
+    val error = throwable as? DeepIDVException ?: return@onFailure
+    when {
+        error.kind == DeepIDVException.Kind.CANCELLED -> Unit
+        error.kind == DeepIDVException.Kind.NETWORK || error.kind == DeepIDVException.Kind.TIMEOUT ->
+            offerRetryLater()
+        error.kind == DeepIDVException.Kind.CONFLICT && error.apiCode == ApiErrorCode.SESSION_TERMINAL ->
+            showAlreadyFinished()
+        else -> report(error) // log error.kind, error.code, error.apiCode
+    }
+}
+```
+
+<Note>
+  `Kind` can gain entries in future releases. A `when (error.kind)` should end in an `else` branch.
+</Note>
+
+## `DeepIDVException`
+
+| Property | Type | Meaning |
+|---|---|---|
+| `kind` | `DeepIDVException.Kind` | The class of error (below). |
+| `apiCode` | `ApiErrorCode?` | The server's reason, when it gave one (below). |
+| `code` | `String?` | A stable string for the kind, such as `"validation_error"`. |
+| `status` | `Int?` | The HTTP status, for server errors. |
+| `retryAfter` | `Duration?` | How long to wait, from `Retry-After` on a `429`. |
+| `conflict` | `ConflictInfo?` | For `CONFLICT`: the session's `currentStep`, `stepId` and `failureReason`. |
+| `rawResponse` | `RawResponse?` | The HTTP `status`, `headers` and `body`, for debugging. |
+| `message` | `String` | For logs only. It can contain raw server text: never show it to users. |
+
+## Kinds
+
+| Kind | Meaning | What the user sees | What to do |
+|---|---|---|---|
+| `CANCELLED` | The user closed the screen, or it was removed mid-run. | Nothing more. | Return to your screen. Not an error to report. |
+| `CAMERA_PERMISSION_DENIED` | Camera access is off. | **Camera access is off**, with **Open Settings**. | Explain why you need the camera. |
+| `CAPTURE_FAILED` | The camera couldn't start or take a photo. | An error screen. | Let the user try again; check another app isn't using the camera. |
+| `NETWORK` | No connection, or it dropped. | An error screen with **Try again** in workflows. | Retry later. |
+| `TIMEOUT` | A request took too long. | As `NETWORK`. | Retry later. |
+| `RATE_LIMIT` | Too many requests (`429`), after the SDK's retries. | An error screen. | Wait `retryAfter`, then retry. |
+| `SERVICE_UNAVAILABLE` | deepidv is temporarily unavailable (`503`). | An error screen with **Try again**. | Retry later. |
+| `API` | Any other HTTP error, usually a `5xx`, or a response the SDK couldn't read. `status` has the code. | An error screen with **Try again**. | Retry later; contact support if it persists. |
+| `AUTHENTICATION` | The key or token was rejected (`401`). | An error screen. | Check your proxy and key. |
+| `AUTHORIZATION` | Not allowed (`403`). | An error screen. | Check the key's permissions, or your proxy's ownership check. |
+| `NOT_FOUND` | The session, workflow or other resource doesn't exist (`404`). | An error screen. | Check the IDs, and that they belong to the key's organization. |
+| `VALIDATION` | The request was invalid (`400`), an input couldn't be read before sending, or the workflow has a step the SDK can't run. | An error screen. | Check `apiCode`; fix the input. |
+| `CONFLICT` | The session's state doesn't allow this (`409`). | An error screen. | Check `apiCode` and `conflict`. |
+| `INSUFFICIENT_FUNDS` | Your balance can't cover the check (`402`). | An error screen. | Top up in the Admin Console. |
+| `ANTI_CHEAT_BLOCKED` | The anti-cheat check in `DeepIDVVerificationFlow` returned `Block`. | — | End the signup. See [iGaming](/integrate/sdks/android/headless/igaming). |
+
+<Note>
+  **On Android.** Leaving the workflow screen, the guided flow, or the liveness, re-verify or anti-cheat screen mid-run (back, your app navigating away, or removing it) reports `CANCELLED` once. `DocumentScannerScreen` and `SelfieCaptureScreen` report nothing when your app navigates away. The iGaming checks report a workflow without the matching step as `CONFLICT` with `ApiErrorCode.STEP_NOT_CONFIGURED`.
+</Note>
+
+## API error codes
+
+`apiCode` is set when the server explains a refusal. It's `null` for network, capture and other errors the SDK raises itself. It's an open set: compare against these constants and keep an `else` branch. Any value the server sends is kept in `apiCode.value`.
+
+| `ApiErrorCode` | Value | Meaning |
+|---|---|---|
+| `VALIDATION_ERROR` | `VALIDATION_ERROR` | The request body was invalid. |
+| `WORKFLOW_INACTIVE` | `WORKFLOW_INACTIVE` | The workflow is turned off. |
+| `UNSUPPORTED_WORKFLOW_STEPS` | `UNSUPPORTED_WORKFLOW_STEPS` | The workflow has steps this API can't run. |
+| `INVALID_UPLOAD_KEY` | `INVALID_UPLOAD_KEY` | An upload key doesn't belong to this session. |
+| `INVALID_MEDIA` | `INVALID_MEDIA` | A photo couldn't be used (format or content). |
+| `UPLOAD_SLOT_NOT_REQUIRED` | `UPLOAD_SLOT_NOT_REQUIRED` | A photo was sent for a slot the step doesn't need. |
+| `INSUFFICIENT_FUNDS` | `INSUFFICIENT_FUNDS` | The balance can't cover the check. |
+| `FORBIDDEN` | `FORBIDDEN` | The key can't do this. |
+| `ORGANIZATION_NOT_FOUND` | `ORGANIZATION_NOT_FOUND` | No organization for this key. |
+| `WORKFLOW_NOT_FOUND` | `WORKFLOW_NOT_FOUND` | The workflow doesn't exist for this organization. |
+| `SESSION_NOT_FOUND` | `SESSION_NOT_FOUND` | The session doesn't exist for this organization. |
+| `EXECUTION_STATE_NOT_FOUND` | `EXECUTION_STATE_NOT_FOUND` | The session has no workflow state. |
+| `STEP_NOT_FOUND` | `STEP_NOT_FOUND` | The step isn't in this workflow. |
+| `SESSION_TERMINAL` | `SESSION_TERMINAL` | The session is finished. |
+| `SESSION_ALREADY_STARTED` | `SESSION_ALREADY_STARTED` | The session was already started; resume it instead. |
+| `NO_ACTIVE_STEP` | `NO_ACTIVE_STEP` | The session has no current step. |
+| `STEP_OUT_OF_ORDER` | `STEP_OUT_OF_ORDER` | This step isn't the current one. |
+| `STEP_NOT_SUBMITTABLE` | `STEP_NOT_SUBMITTABLE` | The step can't take a submission now. |
+| `STEP_CONFLICT` | `STEP_CONFLICT` | Another submission for this step is in progress. |
+| `LIVENESS_NOT_STARTED` | `LIVENESS_NOT_STARTED` | Liveness wasn't started before completion. |
+| `LIVENESS_RESULT_NOT_READY` | `LIVENESS_RESULT_NOT_READY` | The liveness score isn't ready yet. |
+| `LIVENESS_UPLOAD_INCOMPLETE` | `LIVENESS_UPLOAD_INCOMPLETE` | Not all liveness frames arrived. |
+| `STEP_NOT_RUNNABLE` | `STEP_NOT_RUNNABLE` | The step can't run in this session. |
+| `INTERNAL_ERROR` | `INTERNAL_ERROR` | A server error. |
+| `ID_CAPTURE_NOT_ENABLED` | `ID_CAPTURE_NOT_ENABLED` | Document recognition isn't enabled for this organization. Capture carries on with on-device checks. |
+| `ID_CAPTURE_RATE_LIMITED` | `ID_CAPTURE_RATE_LIMITED` | Too many recognition frames for this session, or recognition is busy. |
+| `ID_CAPTURE_CLASSIFIER_UNAVAILABLE` | `ID_CAPTURE_CLASSIFIER_UNAVAILABLE` | Document recognition is temporarily unavailable. Capture carries on with on-device checks. |
+| `STEP_NOT_READY` | `STEP_NOT_READY` | The step's result isn't ready yet. |
+| `NAMES_REQUIRED_NO_ID_STEP` | `NAMES_REQUIRED_NO_ID_STEP` | No names were sent, and the workflow has no ID step to read them from. |
+| `NAMES_REQUIRED_FOR_STEP` | `NAMES_REQUIRED_FOR_STEP` | No names were sent, and a step needs them. |
+| `PHONE_REQUIRED` | `PHONE_REQUIRED` | A step needs the user's phone, and none was sent or is on file. |
+| `PHONE_VERIFICATION_UNAVAILABLE` | `PHONE_VERIFICATION_UNAVAILABLE` | Phone verification is temporarily unavailable. |
+| `STEP_NOT_CONFIGURED` | `STEP_NOT_CONFIGURED` | The session's workflow has no step for this iGaming check, or the session has no workflow. |
+
+The constants live on `ApiErrorCode`'s companion, so you write `ApiErrorCode.SESSION_TERMINAL`. The last nine have no constant in the iOS SDK; iOS reads them as raw values.
+
+## Retries the SDK already does
+
+- `429`, `5xx`, network errors and timeouts are retried up to `maxRetries` times with exponential backoff, honoring `Retry-After` (capped at 60 seconds).
+- Camera and capture errors are never retried automatically.
+- In workflows, **Try again** on an error screen continues from the current step.

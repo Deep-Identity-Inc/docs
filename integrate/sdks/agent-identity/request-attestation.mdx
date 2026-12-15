@@ -1,0 +1,384 @@
+---
+title: "Request attestation"
+description: "Sign the requests an AI agent sends with X-UAIIP-Attestation, and verify them as a tool provider, with replay protection and FastAPI and Flask examples."
+---
+
+An AI agent that calls someone else's tool signs the request with its own key. The tool provider checks the signature against a public lookup and learns which AI agent sent the request, and that the request wasn't altered or replayed. This page covers both sides: the AI agent that signs, and the tool provider that verifies.
+
+Attestation proves **who sent the request**. It doesn't decide what that AI agent may do. Authorization is still yours: look at the AI agent you were given and apply your own policy.
+
+## How it works
+
+The AI agent adds one header, `X-UAIIP-Attestation`, to each request. Its value is a compact JWS signed with the AI agent's private key (`EdDSA` or `ES256`). The signed claims are:
+
+| Claim | Meaning |
+| ----- | ------- |
+| `asid` | The AI agent's identifier. |
+| `iat` | When the AI agent signed, in Unix seconds. |
+| `jti` | A single-use id, new for every request. |
+| `htm` | The HTTP method, upper-case. |
+| `htu` | The URL, normalized (see [The URL](#the-url)). |
+| `bdh` | The SHA-256 of the exact body bytes, base64url. |
+
+The verifier then:
+
+1. Parses the header and checks its type.
+2. Looks the `asid` up in the public registry (one HTTPS request, no credentials).
+3. Checks that the AI agent is `active`.
+4. Checks that the method and URL are the ones signed.
+5. Checks that the body hash matches the body received.
+6. Checks that `iat` is recent.
+7. Checks the signature against the AI agent's active, unexpired, unrevoked keys.
+8. Only then calls your `seen` function with the `jti`, if you gave one.
+
+Because the signature is checked before `seen` runs, your store only ever records ids of attestations that were authentic.
+
+## For the AI agent: signing
+
+### With httpx
+
+```python
+import httpx
+
+from getai_sdk import AgentIdentity, AgentKey
+
+identity = AgentIdentity("ASID-AGT-3F9A1C0B7E42", AgentKey.from_env("GETAI_PRIVATE_KEY"))
+
+async with httpx.AsyncClient(auth=identity.attestation_auth()) as http:
+    response = await http.post("https://tool.example/api/run", json={"amount": 1000})
+```
+
+`attestation_auth()` works with sync and async httpx clients. It signs every request the client sends, to any host, using that request's own method, URL and body. It never carries the AI agent's access token, so it's safe to use with hosts you don't control. For a client from `httpx2` (the HTTP library MCP Python SDK 2.x uses), call `identity.attestation_auth("httpx2")`.
+
+Signing doesn't use the network, so an `AgentIdentity` made only to sign needs just the ASID and the key.
+
+### With another HTTP library
+
+`identity.attest(method, url, body=b"")` returns the header value for one request. Pass the URL and the exact body bytes you are about to send:
+
+```python
+import json
+
+import requests
+
+body = json.dumps({"amount": 1000}).encode()
+url = "https://tool.example/api/run"
+
+requests.post(
+    url,
+    data=body,
+    headers={
+        "Content-Type": "application/json",
+        "X-UAIIP-Attestation": identity.attest("POST", url, body),
+    },
+)
+```
+
+### Rules for signers
+
+- **Sign the bytes you send.** If a library re-encodes the body after you've signed it (a different JSON spacing, compression), the verifier's hash won't match. Serialize once, sign those bytes, send those bytes.
+- **Sign again for every attempt.** Each header carries a single-use id. If you retry a failed request with the same header, a verifier that checks for replays will refuse it. Retry by calling the client again, not by resending the same prepared request. A redirect is a new request to a new URL and needs its own signature. httpx does not re-sign when it follows a redirect: it resends the original header, which names the old URL, so the tool provider refuses it as `wrong_target`. httpx doesn't follow redirects unless you ask it to (`follow_redirects=True`); with attestation, leave that off and handle a `3xx` yourself by signing a new request for the new URL.
+- **Keep your clock right.** A header is only valid for a short time (60 seconds by default). A server clock that's off by more than that makes every request look stale.
+
+## For the tool provider: verifying
+
+```python
+from getai_sdk import AttestationError, verify_attestation
+
+record = verify_attestation(
+    header,          # the value of X-UAIIP-Attestation
+    method="POST",   # the request's method
+    url=public_url,  # the URL the caller used
+    body=raw_body,   # the exact bytes of the body
+    seen=already_used,  # optional, but you should pass it; see "Replay protection"
+)
+```
+
+`verify_attestation` returns the AI agent's `AgentRecord` or raises `AttestationError`. In an async server use `async_verify_attestation`, which takes the same arguments: the sync version blocks while it waits for the lookup.
+
+### What you get back
+
+`AgentRecord` has `asid`, `kind`, `status`, `name`, `verified`, `verified_at`, `created_at`, `require_dpop`, `keys` and `self_asserted`.
+
+- `status` is always `active` here: anything else is refused.
+- `self_asserted` (vendor, model, version, homepage, contact) is what the operator wrote about the AI agent. It isn't verified: treat it as a label, not a fact.
+- Decide what to do with the AI agent yourself. A common pattern is an allowlist of ASIDs, or a policy that depends on `verified`.
+
+### The URL
+
+Pass the URL as the caller used it: the public scheme, host and path. The SDK normalizes both sides the same way before comparing:
+
+- the scheme and host are lower-cased;
+- a default port (`:443` for https, `:80` for http) is dropped;
+- an empty path becomes `/`;
+- the query string and fragment are removed;
+- the path is percent-decoded and encoded again one way, so `/a%20b` and `/a b` are the same path. As a consequence `/a%2Fb` and `/a/b` also match.
+
+The mistake to avoid is building the URL from what your proxy gave your application. Behind a load balancer the application often sees `http://10.0.0.5:8000/...`, but the caller used `https://tool.example/...`. The most reliable fix is to configure your public base URL and add only the request path:
+
+```python
+PUBLIC_BASE_URL = "https://tool.example"  # from your configuration
+
+public_url = PUBLIC_BASE_URL + request_path
+```
+
+If you instead build it from `X-Forwarded-Host` and `X-Forwarded-Proto`, only trust those headers when they are set by your own proxy, because a client can send them too.
+
+### The body
+
+The hash covers the exact bytes the caller sent, so read the raw body **before** your framework parses it, and pass those bytes. A parsed and re-serialized JSON body won't match. A request with no body (a `GET`) is the empty bytes, `b""`, which is the default.
+
+If a proxy decompresses or otherwise rewrites the body before it reaches you, the hash won't match. Make sure your application sees the bytes the caller signed.
+
+### The query string is not signed
+
+The query string is removed before signing, so an attestation doesn't protect it. Someone who captures a valid header can replay it within its window with a different query. Don't let a query string carry authority (an amount, a target account, a flag) on an endpoint that relies on attestation. Put those values in the body, which is signed.
+
+### Replay protection
+
+An attestation is valid for 60 seconds by default. Within that window the same header would verify again, so a captured request could be replayed. Pass `seen`, a function that is given the single-use id and returns `True` if you've already accepted it:
+
+```python
+def already_used(jti: str) -> bool:
+    """Return True if this id was seen before; otherwise remember it and return False."""
+```
+
+Requirements for this function:
+
+- **It must be atomic.** Check and remember in one step. Two simultaneous requests carrying the same header must not both get `False`.
+- **It must be shared.** If you run several servers, all of them need the same store.
+- **Keep ids for longer than the window.** An id has to be remembered for at least `max_age` plus a few seconds of clock skew. 120 seconds is a safe time to live for the default.
+- **It is synchronous.** `seen` is called as a normal function, in both `verify_attestation` and `async_verify_attestation`. Use a client with a fast synchronous call. A slow or async-only store will block the event loop or can't be used directly.
+
+With Redis, `SET ... NX` does the check and the remember in a single atomic command:
+
+```python
+import redis
+
+store = redis.Redis()  # a shared Redis for all your servers
+
+
+def already_used(jti: str) -> bool:
+    # SET NX returns True only if the key was newly set: that is a first use.
+    first_use = store.set(f"attestation:{jti}", 1, nx=True, ex=120)
+
+    return not first_use
+```
+
+With a database, a unique constraint does the same:
+
+```python
+import sqlite3
+
+db = sqlite3.connect("attestations.db", check_same_thread=False)
+db.execute("CREATE TABLE IF NOT EXISTS used (jti TEXT PRIMARY KEY, at REAL NOT NULL)")
+
+
+def already_used(jti: str) -> bool:
+    try:
+        with db:
+            db.execute("INSERT INTO used (jti, at) VALUES (?, strftime('%s','now'))", (jti,))
+    except sqlite3.IntegrityError:
+        return True
+
+    return False
+```
+
+Delete rows older than a few minutes on a schedule. A plain in-memory `set` is fine for one process in a test, and only that.
+
+### Tuning the window
+
+`max_age` (seconds, default 60) is how old a header may be. A shorter window shrinks the replay window and your `seen` store. The verifier also accepts a header dated up to 5 seconds in the future, for clocks that disagree a little. `max_age` must be a positive, finite number.
+
+### Errors
+
+`AttestationError.reason` says what failed. Log it. What you return to the caller is your choice: a plain `401` is enough, and including the reason helps a developer who is integrating.
+
+| `reason` | What it means | Common cause |
+| -------- | ------------- | ------------ |
+| `malformed` | The header isn't a valid attestation, or the ASID or single-use id is missing or invalid. | A missing or garbled header, a different kind of token. |
+| `wrong_type` | It's a signed token, but not an attestation. | Sending some other JWT in this header. |
+| `unknown_asid` | No AI agent has this ASID. | A typo, or an AI agent from another environment. |
+| `not_active` | The AI agent is suspended or revoked. | The operator turned it off. |
+| `wrong_target` | The method or URL differs from the signed ones. | A rewritten URL behind a proxy, `http` instead of `https`, a different host. |
+| `body_mismatch` | The body isn't the one that was signed. | A parsed and re-serialized body, compression, a proxy that edits bodies. |
+| `stale` | The header is too old or dated in the future. | Clock drift, or a delayed or replayed request. |
+| `no_usable_key` | The AI agent has no active key. | Its keys expired or were revoked. |
+| `bad_signature` | The signature matches none of its keys. | A wrong key, a forged header, or a rotated key not yet registered. |
+| `replayed` | `seen` says this id was already used. | A replay, or the caller retrying with the same header. |
+
+### Cost and abuse
+
+Each verification makes one HTTPS request to the lookup service (`https://api.proof.deepidv.com`, or whatever `GETAI_PROOF_API` says). The SDK doesn't cache lookups, so a status change (a suspension, a revoked key) is seen on the next request. Budget for that latency, and use the async function in async code.
+
+A caller can make you do a lookup just by sending a plausible header. Before you verify, bound the work: limit the size of the header, and rate-limit unauthenticated callers by address.
+
+## Complete examples
+
+### FastAPI
+
+```python
+import os
+
+from fastapi import FastAPI, HTTPException, Request
+
+from getai_sdk import AttestationError, async_verify_attestation
+
+PUBLIC_BASE_URL = os.environ["PUBLIC_BASE_URL"]  # for example https://tool.example
+MAX_HEADER_BYTES = 4096
+
+app = FastAPI()
+
+used: set[str] = set()  # one process only: use a shared store in production
+
+
+def already_used(jti: str) -> bool:
+    if jti in used:
+        return True
+
+    used.add(jti)
+
+    return False
+
+
+async def verified_agent(request: Request):
+    header = request.headers.get("X-UAIIP-Attestation")
+
+    if not header or len(header) > MAX_HEADER_BYTES:
+        raise HTTPException(401, "missing attestation")
+
+    try:
+        return await async_verify_attestation(
+            header,
+            method=request.method,
+            url=PUBLIC_BASE_URL + request.url.path,
+            body=await request.body(),  # the raw bytes, before any parsing
+            seen=already_used,
+        )
+    except AttestationError as err:
+        raise HTTPException(401, err.reason) from None
+
+
+@app.post("/api/run")
+async def run(request: Request):
+    agent = await verified_agent(request)
+
+    return {"asid": agent.asid, "name": agent.name}
+```
+
+### Flask
+
+```python
+import os
+
+from flask import Flask, abort, request
+
+from getai_sdk import AttestationError, verify_attestation
+
+PUBLIC_BASE_URL = os.environ["PUBLIC_BASE_URL"]
+MAX_HEADER_BYTES = 4096
+
+app = Flask(__name__)
+
+used: set[str] = set()
+
+
+def already_used(jti: str) -> bool:
+    if jti in used:
+        return True
+
+    used.add(jti)
+
+    return False
+
+
+def verified_agent():
+    header = request.headers.get("X-UAIIP-Attestation")
+
+    if not header or len(header) > MAX_HEADER_BYTES:
+        abort(401, "missing attestation")
+
+    try:
+        return verify_attestation(
+            header,
+            method=request.method,
+            url=PUBLIC_BASE_URL + request.path,
+            body=request.get_data(),  # the raw bytes, before any parsing
+            seen=already_used,
+        )
+    except AttestationError as err:
+        abort(401, err.reason)
+
+
+@app.post("/api/run")
+def run():
+    agent = verified_agent()
+
+    return {"asid": agent.asid, "name": agent.name}
+```
+
+## Testing your integration offline
+
+You don't need a real AI agent to test your handler. Make a key, sign with the same SDK, and point the lookup at a mocked service with the `GETAI_PROOF_API` variable:
+
+```python
+import json
+from datetime import datetime, timedelta, timezone
+
+import httpx
+import respx
+
+from getai_sdk import AgentIdentity, AgentKey, verify_attestation
+
+ASID = "ASID-AGT-TEST"
+URL = "https://tool.example/api/run"
+BODY = b'{"amount": 1000}'
+
+
+def proof_record(key: AgentKey) -> dict:
+    now = datetime.now(timezone.utc)
+
+    return {
+        "asid": ASID,
+        "kind": "key",
+        "status": "active",
+        "status_changed_at": None,
+        "verified": True,
+        "verified_at": now.isoformat(),
+        "created_at": now.isoformat(),
+        "name": "test agent",
+        "keys": [
+            {
+                "kid": "k1",
+                "alg": key.alg,
+                "jwk": key.public_jwk,
+                "status": "active",
+                "expires_at": (now + timedelta(days=30)).isoformat(),
+            }
+        ],
+    }
+
+
+def test_a_signed_request_verifies(monkeypatch):
+    monkeypatch.setenv("GETAI_PROOF_API", "https://proof.example")
+
+    key = AgentKey.generate()
+    header = AgentIdentity(ASID, key).attest("POST", URL, BODY)
+
+    with respx.mock:
+        respx.get(f"https://proof.example/v1/agent/{ASID}").mock(
+            return_value=httpx.Response(200, json=proof_record(key))
+        )
+
+        record = verify_attestation(header, method="POST", url=URL, body=BODY)
+
+    assert record.asid == ASID
+```
+
+For the failure paths, change one thing at a time: a different body gives `body_mismatch`, a different URL gives `wrong_target`, a `seen` that returns `True` gives `replayed`, and a record with `"status": "suspended"` gives `not_active`.
+
+## Limits worth knowing
+
+- `seen` receives only the single-use id. It can't tell you which AI agent the id came from, and it must be a synchronous function.
+- The query string isn't signed (see above).
+- Attestation identifies the AI agent. It says nothing about whether the request is allowed.

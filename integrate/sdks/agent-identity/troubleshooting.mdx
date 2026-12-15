@@ -1,0 +1,94 @@
+---
+title: "Troubleshooting"
+description: "Common problems with the Agent Identity SDK and the getai CLI, with their causes and fixes."
+---
+
+## Registering and managing
+
+### `VocRequiredError` when registering
+
+Your organization hasn't completed its verification (VOC). `err.reason` is `no_admin_user`, `no_verification_session` or `no_passing_session`. Complete the verification in your deepidv account, then run `getai voc` until it exits 0.
+
+### `NotEntitledError`
+
+Your organization doesn't have the Agent Pay entitlement. Contact deepidv to have it enabled.
+
+### `No api_key was passed to the client and GETAI_API_KEY was not found`
+
+The client needs the organization API key. Set `GETAI_API_KEY`, or pass `api_key=`.
+
+### `AuthenticationError` from the client
+
+The API key is wrong or revoked. Check it on the [API Authentication](/authentication) page. Also check that `GETAI_BASE_URL` points at the same environment the key belongs to.
+
+### `ConflictError` when adding a key
+
+An AI agent can hold two active keys. Revoke one (`getai keys revoke`) and add the new one, or use `getai keys rotate`.
+
+### `already exists. Pick another path.`
+
+A command won't overwrite an existing key file. Choose another path. From Python, `to_file(path, overwrite=True)` replaces it, but only do that if the old key was backed up or is no longer needed.
+
+### A key was added but the network failed
+
+If the network fails while a key is being registered, the outcome is unknown, so the private key file is **kept**. Run `getai keys list ASID`. If the key is listed, use the file. If it isn't, delete the file and try again.
+
+## The CLI
+
+### `Not logged in. Run getai login.` or `Session expired.`
+
+Run `getai login`. A session lasts 30 days.
+
+### `is accessible by other users`
+
+The credentials file is readable by other users, so the CLI won't use it. Run `chmod 600` on the file, or log in again.
+
+### `Another getai process is updating the login`
+
+Two `getai` commands tried to refresh the session at once. Wait a moment and run the command again.
+
+### `getai login` can't open a browser, or times out
+
+If it can't open a browser, it prints a URL for you to open. The sign-in answer comes back to a local port, so use a machine where the browser and the CLI run together. Login waits 5 minutes. On a server with no browser, manage AI agents from code with the organization API key.
+
+## AI agent sign-in
+
+### `AuthenticationError` from `AgentIdentity`
+
+getai refused the sign-in. The message is the OAuth error, for example `invalid_client`. Check, with `getai agents show ASID` and `getai keys list ASID`, that:
+
+- the ASID is right and belongs to the same environment as `GETAI_MCP_BASE_URL`,
+- the AI agent is `active`,
+- the key you're using is listed, `active` and not expired.
+
+### `This AI agent requires DPoP`
+
+The AI agent was registered with `require_dpop`. Create the identity with `dpop=True` (the default).
+
+### `Refusing to send the AI agent's token to a different host`
+
+You used `httpx_auth()` on a request to a host other than the MCP endpoint. That's deliberate. Use `attestation_auth()` for calls to other tools.
+
+### `mcp_session() needs the "mcp" extra`
+
+Install it: `pip install "getai-sdk[mcp]"`.
+
+### Everything is refused and the key is right
+
+Check the machine's clock. The sign-in carries timestamps, and a clock that's far off is refused. Use NTP.
+
+## Verifying attestations
+
+| `reason` | Usual cause and fix |
+| -------- | ------------------- |
+| `wrong_target` | The URL you passed isn't the one the caller used. Behind a proxy, build it from your configured public base URL plus the request path, not from what your application sees. Check `http` versus `https` and the host. |
+| `body_mismatch` | You passed a parsed and re-serialized body, or a proxy changed it. Read the raw bytes before your framework parses them. |
+| `stale` | The caller's or your server's clock is off, or the request was delayed. Synchronize both clocks. |
+| `replayed` | The same header was used twice. A caller that retries must sign again for every attempt. |
+| `not_active` | The AI agent was suspended or revoked by its operator. |
+| `unknown_asid` | No such AI agent in the environment you're looking up. Check `GETAI_PROOF_API` against the environment the AI agent was registered in. |
+| `bad_signature` | The key that signed isn't registered, or has been revoked. A caller that just rotated keys may not have registered the new one. |
+| `no_usable_key` | The AI agent has no active, unexpired key. The operator needs to add one. |
+| `malformed`, `wrong_type` | The header is missing, garbled, or isn't an attestation. |
+
+See [Request attestation](/integrate/sdks/agent-identity/request-attestation) for the full explanation of each.

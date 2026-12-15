@@ -1,0 +1,67 @@
+---
+title: "Lookup and verification"
+description: "Reference for lookup, async_lookup, verify_attestation and async_verify_attestation: check any AI agent by ASID and verify a signed request without credentials."
+---
+
+These functions need no API key and no login.
+
+## `lookup`
+
+```python
+from getai_sdk import lookup
+
+record = lookup("ASID-AGT-3F9A1C0B7E42")   # None if the ASID doesn't exist
+
+if record and record.status == "active":
+    print(record.name, record.verified, [k.kid for k in record.keys or []])
+```
+
+`lookup(asid)` returns the public [`AgentRecord`](/integrate/sdks/agent-identity/reference/models#agentrecord), or `None` if no AI agent has that ASID. `async_lookup(asid)` is the async version. Both accept the two kinds of ASID: `key` (operator-run AI agents) and `oauth_client` (personal AI agents).
+
+The service is `https://api.proof.deepidv.com`, or whatever `GETAI_PROOF_API` says. The SDK doesn't cache lookups.
+
+## `verify_attestation`
+
+```python
+from getai_sdk import AttestationError, verify_attestation
+
+try:
+    record = verify_attestation(
+        header,          # the value of X-UAIIP-Attestation
+        method="POST",
+        url=public_url,
+        body=raw_body,
+        max_age=60.0,
+        seen=already_used,
+    )
+except AttestationError as err:
+    print(err.reason)
+```
+
+| Parameter | Type | Meaning |
+| --------- | ---- | ------- |
+| `header` | `str` | The value of the `X-UAIIP-Attestation` header. |
+| `method` | `str` | The request's HTTP method. |
+| `url` | `str` | The URL the caller used. See [Request attestation](/integrate/sdks/agent-identity/request-attestation#the-url). |
+| `body` | `bytes` | The exact body bytes. Empty for a request without a body. |
+| `max_age` | `float` | How old the header may be, in seconds. Default `60`. Must be positive and finite, otherwise `InvalidInputError`. |
+| `seen` | `Callable[[str], bool] \| None` | Called with the single-use id. Return `True` if you've already accepted it. Must be synchronous and atomic. |
+
+Returns the AI agent's `AgentRecord`, or raises `AttestationError`. `async_verify_attestation` takes the same arguments and awaits the lookup. A header dated up to 5 seconds in the future is accepted, for clocks that disagree a little.
+
+### `AttestationError.reason`
+
+| `reason` | Meaning |
+| -------- | ------- |
+| `malformed` | The header isn't a valid attestation, or the ASID or single-use id is missing or invalid. A non-string header is also `malformed`. |
+| `wrong_type` | It's a signed token, but not an attestation. |
+| `unknown_asid` | No AI agent has this ASID. |
+| `not_active` | The AI agent is suspended or revoked. |
+| `wrong_target` | The method or URL differs from the signed ones. |
+| `body_mismatch` | The body isn't the one that was signed. |
+| `stale` | The header is too old or dated in the future. |
+| `no_usable_key` | The AI agent has no active, unexpired key. |
+| `bad_signature` | The signature matches none of the AI agent's keys. |
+| `replayed` | `seen` reported that the id was already used. |
+
+Causes and fixes for each are in [Request attestation](/integrate/sdks/agent-identity/request-attestation#errors).

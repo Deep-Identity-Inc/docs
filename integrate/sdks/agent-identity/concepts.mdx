@@ -1,0 +1,35 @@
+---
+title: "Concepts"
+description: "The terms used across the Agent Identity SDK and how the pieces fit together: AI agent, operator, ASID, keys, VOC, DPoP and attestation."
+---
+
+## How the pieces fit
+
+```mermaid
+flowchart LR
+    Operator["Operator<br/>(your organization)"] -- "registers, manages<br/>(API key or getai login)" --> Registry["getai registry"]
+    Agent["AI agent<br/>(holds its private key)"] -- "signs in as itself<br/>(AgentIdentity)" --> MCP["getai MCP endpoint"]
+    Agent -- "signed request<br/>(X-UAIIP-Attestation)" --> Tool["Tool provider"]
+    Tool -- "public lookup<br/>(no credentials)" --> Registry
+```
+
+The operator registers an AI agent and a key. The AI agent signs in with its private key and calls getai's MCP endpoint. When it calls someone else's tool, it signs the request, and the tool provider checks the signature against the public registry.
+
+## Glossary
+
+| Term | Meaning |
+| ---- | ------- |
+| **AI agent** | The software that acts on someone's behalf. An operator registers it. |
+| **Operator** | The organization that registers and manages AI agents. |
+| **ASID** | The AI agent's identifier, for example `ASID-AGT-3F9A1C0B7E42`. It's public. |
+| **Organization API key** | The operator's credential for managing AI agents (`GETAI_API_KEY`). Never give it to an AI agent. |
+| **Key** | An Ed25519 (`EdDSA`) or EC P-256 (`ES256`) key pair. The AI agent holds the private half. getai holds the public half. A key expires after 90 days at most, and an AI agent can hold two active keys at a time. |
+| **VOC** | The operator's own identity verification (KYC). Your organization must complete it before it can register AI agents. |
+| **Access token** | A short-lived credential an AI agent gets by proving it holds its private key. It's used to call getai's MCP endpoint. |
+| **DPoP** | A proof, signed with the AI agent's key for each request, that ties an access token to its holder. On by default. |
+| **Attestation** | The `X-UAIIP-Attestation` header: a signature by the AI agent over one request, which a tool provider checks against the public lookup. |
+| **MCP** | Model Context Protocol. getai offers an MCP endpoint that an authenticated AI agent connects to. |
+
+## The life of an AI agent
+
+An AI agent is `active` after you register it. You can `suspend` it to turn it off for now, and `resume` it later. You can `revoke` it to turn it off for good: that revokes all its keys and can't be undone. See [Operating AI agents](/integrate/sdks/agent-identity/operating-ai-agents).
