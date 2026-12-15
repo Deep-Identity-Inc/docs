@@ -1,0 +1,38 @@
+---
+title: Billing
+description: When an Image Authenticity scan is charged and refunded, and what happens when your balance is too low
+---
+
+> A scan is charged once, when analysis starts. Every scan that fails is refunded automatically, and sandbox scans are always free.
+
+For Image Authenticity pricing, [contact our sales team](mailto:sales@deepidv.com). See [Pricing](/pricing) for other deepidv services.
+
+## When you are charged
+
+- deepidv charges when the scan starts: when you [submit](/api-reference/image-authenticity/endpoints/submit-scan) an uploaded scan, or when you create a scan with a base64 `image`.
+- Creating an upload slot is free. A scan that is never submitted expires after 1 hour and isn't charged.
+- Retries with the same `Idempotency-Key`, and repeated submits of the same scan, are never charged twice.
+- Scanning the same image again in a new scan is a new charge. Compare `file.sha256` across live scans to spot duplicates.
+
+## Refunds
+
+- Every scan that ends `FAILED` is refunded automatically. That includes unreadable or unsupported images (`IMAGE_UNREADABLE`, `UNSUPPORTED_IMAGE`) and scans that pass the [processing time limit](/api-reference/image-authenticity/results#processing-time-limit) without a result. A refund happens once; a result that arrives after that is discarded, and submitting the same scan again doesn't charge again.
+- The exception is `RESULT_UNAVAILABLE`: the analysis ran, but its result can't be returned. Don't resubmit. Contact support with the scan ID. See [Troubleshooting](/api-reference/image-authenticity/troubleshooting#result_unavailable).
+- Deleting a scan doesn't refund it.
+
+## Insufficient balance
+
+If your balance is too low to start a scan, the request returns `402 insufficient_balance`. Nothing is charged.
+
+- **With a base64 `image`:** no scan is created. Top up, then send the request again.
+- **From submit:** the scan stays `AWAITING_UPLOAD`. Top up, then call submit again within 1 hour of creating the scan. You don't need to upload again.
+
+In both cases the scan already used a slot in your [rate limits](/api-reference/image-authenticity/errors#rate-limits) when it was created, and that slot isn't returned. Top up your balance in the [Admin Console](https://app.deepidv.com) under **Settings → Billing**.
+
+## Sandbox
+
+[Sandbox](/api-reference/image-authenticity/sandbox) scans are free and never touch your balance.
+
+## Enterprise contracts
+
+Enterprise contracts can include Image Authenticity. Those scans aren't deducted from your balance, and usage is invoiced under your contract. [Contact our sales team](mailto:sales@deepidv.com) for details.

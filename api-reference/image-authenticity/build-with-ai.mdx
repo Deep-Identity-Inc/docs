@@ -1,0 +1,53 @@
+---
+title: Build with your AI agent
+description: "Paste one prompt into your AI coding agent to build a claims-photo checker on the Image Authenticity API."
+---
+
+import { PromptBlock } from "/snippets/prompt-block.jsx";
+import { IA_AGENT_PROMPT } from "/snippets/image-authenticity/agent-prompt.jsx";
+
+> Copy one prompt into your AI coding agent and get a sandbox-tested Image Authenticity integration: upload, webhooks, polling fallback and a results view with marked regions.
+
+The prompt tells the agent how to call the API safely, test against the sandbox first, handle errors and draw marked regions. **Copy prompt** copies the whole prompt, even while the block is collapsed. Every page on this site is also available as Markdown: append `.md` to its URL, or use the page menu's **Copy page** option.
+
+## The prompt
+
+<PromptBlock title="Image Authenticity agent prompt" text={IA_AGENT_PROMPT} visibleLines={12} />
+
+## Pages your agent should read
+
+The prompt lists these URLs. Open them yourself to check what the agent is working from.
+
+| Page | Markdown URL for agents |
+|---|---|
+| [Overview](/api-reference/image-authenticity/overview) | [`https://docs.deepidv.com/api-reference/image-authenticity/overview.md`](https://docs.deepidv.com/api-reference/image-authenticity/overview.md) |
+| [Quickstart](/api-reference/image-authenticity/quickstart) | [`https://docs.deepidv.com/api-reference/image-authenticity/quickstart.md`](https://docs.deepidv.com/api-reference/image-authenticity/quickstart.md) |
+| [Results](/api-reference/image-authenticity/results) | [`https://docs.deepidv.com/api-reference/image-authenticity/results.md`](https://docs.deepidv.com/api-reference/image-authenticity/results.md) |
+| [Drawing regions](/api-reference/image-authenticity/drawing-regions) | [`https://docs.deepidv.com/api-reference/image-authenticity/drawing-regions.md`](https://docs.deepidv.com/api-reference/image-authenticity/drawing-regions.md) |
+| [Webhooks](/api-reference/image-authenticity/webhooks) | [`https://docs.deepidv.com/api-reference/image-authenticity/webhooks.md`](https://docs.deepidv.com/api-reference/image-authenticity/webhooks.md) |
+| [Errors and limits](/api-reference/image-authenticity/errors) | [`https://docs.deepidv.com/api-reference/image-authenticity/errors.md`](https://docs.deepidv.com/api-reference/image-authenticity/errors.md) |
+| [Troubleshooting](/api-reference/image-authenticity/troubleshooting) | [`https://docs.deepidv.com/api-reference/image-authenticity/troubleshooting.md`](https://docs.deepidv.com/api-reference/image-authenticity/troubleshooting.md) |
+| [Sandbox](/api-reference/image-authenticity/sandbox) | [`https://docs.deepidv.com/api-reference/image-authenticity/sandbox.md`](https://docs.deepidv.com/api-reference/image-authenticity/sandbox.md) |
+| [Billing](/api-reference/image-authenticity/billing) | [`https://docs.deepidv.com/api-reference/image-authenticity/billing.md`](https://docs.deepidv.com/api-reference/image-authenticity/billing.md) |
+| [Webhooks overview](/webhooks/overview) | [`https://docs.deepidv.com/webhooks/overview.md`](https://docs.deepidv.com/webhooks/overview.md) |
+| [OpenAPI spec](/assets/openapi-authenticity.yaml) | [`https://docs.deepidv.com/assets/openapi-authenticity.yaml`](https://docs.deepidv.com/assets/openapi-authenticity.yaml) |
+
+## When the agent gets stuck
+
+Point it at [Troubleshooting](/api-reference/image-authenticity/troubleshooting). Every HTTP status and error code is listed there as symptom, cause and fix. Ask the agent to quote the status, `code` and any extra fields from the response body before it changes code.
+
+## Check the agent's work
+
+Before you ship what the agent built, confirm that:
+
+- The API key appears nowhere in client code, built assets, logs or the repo.
+- Upload URLs, `preview_url` values and image bytes never appear in logs.
+- Every create and batch call sends an `Idempotency-Key`, and retries reuse it.
+- Uploads forward every header in `upload.headers`. None are hard-coded.
+- Webhook signatures are verified on the raw body before parsing.
+- Scans with no webhook a few minutes after the [processing time limit](/api-reference/image-authenticity/results#processing-time-limit) are polled.
+- `preview_url` is never stored.
+- Region boxes line up on a portrait photo and on a landscape photo.
+- All sandbox fixture tests pass.
+
+Then work through the [go-live checklist](/api-reference/image-authenticity/quickstart#go-live-checklist).

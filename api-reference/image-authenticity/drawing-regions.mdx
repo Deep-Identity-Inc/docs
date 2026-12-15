@@ -1,0 +1,187 @@
+---
+title: Drawing regions
+description: Draw numbered boxes on an image from forensics.v1 regions
+---
+
+import RegionCoordinates from "/snippets/image-authenticity/region-coordinates.mdx";
+
+> Findings and document checks can carry a `region`: the area of the image they describe. This page shows how to draw those regions as numbered boxes, the same way the deepidv Admin Console does, and how to list them when there is no image to draw on.
+
+If you use an AI coding agent, [Build with your AI agent](/api-reference/image-authenticity/build-with-ai) has a prompt for this.
+
+## Which regions to draw
+
+Draw a numbered box for each finding that has a `region`, in the order returned, except findings in the `AUTHENTIC_SIGNAL` and `DOCUMENT_INCONSISTENCY` categories. Then draw one for each document check with `status: "FAIL"` that has a `region`. Number the boxes 1, 2, 3… in that order, and show the same number next to the finding or check in your list. Color findings by severity: `HIGH` red, `MEDIUM` amber, `LOW` blue, `INFO` grey. Failed document checks are red.
+
+Findings in `DOCUMENT_INCONSISTENCY` are skipped because the failed document check for the same figure gets its own box.
+
+## Coordinates
+
+<RegionCoordinates />
+
+- Draw on `preview_url` from a fresh `GET`. It's browser-viewable and already oriented. HEIC and TIFF originals don't display in most browsers.
+- Make the wrapper exactly the size of the rendered image. Never set `object-fit: contain` or `cover` on the image, because letterboxing shifts the boxes.
+- `preview_url` can be `null`, for example when `image_expired` is `true` or in a webhook payload. Then show the numbered findings list without the image: `renderFindingsList` below does that, with the same numbers.
+
+## HTML and JavaScript
+
+`renderRegions(container, scan)` builds the viewer from a scan object, and `renderFindingsList(container, scan)` builds the matching numbered list. Both set text with `textContent` only. Don't put API strings into `innerHTML`.
+
+```css styles.css
+.aimg-viewer { position: relative; display: inline-block; max-width: 100%; }
+.aimg-viewer img { display: block; max-width: 100%; height: auto; }
+.aimg-box { position: absolute; border: 2px solid; border-radius: 4px; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.aimg-num { position: absolute; top: -13px; left: -13px; width: 22px; height: 22px; border-radius: 50%; color: #fff; font: 600 11px/22px system-ui; text-align: center; }
+.sev-high { border-color: #c42b2b; } .sev-high .aimg-num { background: #c42b2b; }
+.sev-medium { border-color: #d98a00; } .sev-medium .aimg-num { background: #d98a00; }
+.sev-low { border-color: #1e7fe0; } .sev-low .aimg-num { background: #1e7fe0; }
+.sev-info { border-color: #6b7280; } .sev-info .aimg-num { background: #6b7280; }
+.aimg-list { list-style: none; padding: 0; } .aimg-list li { margin: 6px 0; }
+.aimg-badge { display: inline-block; min-width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; color: #fff; font: 600 11px/22px system-ui; text-align: center; }
+.aimg-badge.sev-high { background: #c42b2b; } .aimg-badge.sev-medium { background: #d98a00; }
+.aimg-badge.sev-low { background: #1e7fe0; } .aimg-badge.sev-info { background: #6b7280; }
+```
+
+```javascript regions.js
+const COLORS = { HIGH: "sev-high", MEDIUM: "sev-medium", LOW: "sev-low", INFO: "sev-info" };
+
+function buildMarkers(result) {
+  const findings = result.findings
+    .filter((f) => f.region && f.category !== "AUTHENTIC_SIGNAL" && f.category !== "DOCUMENT_INCONSISTENCY")
+    .map((f) => ({ id: f.id, title: f.title, region: f.region, cls: COLORS[f.severity] ?? "sev-info" }));
+  const checks = result.document_checks
+    .filter((c) => c.region && c.status === "FAIL")
+    .map((c) => ({ id: c.id, title: c.description, region: c.region, cls: "sev-high" }));
+  return [...findings, ...checks].map((m, i) => ({ ...m, number: i + 1 }));
+}
+
+function renderRegions(container, scan) {
+  container.textContent = "";
+  const result = scan.result;
+  if (!result) return;
+  const viewer = document.createElement("div");
+  viewer.className = "aimg-viewer";
+  if (scan.preview_url && !scan.image_expired) {
+    const img = document.createElement("img");
+    img.src = scan.preview_url;
+    img.alt = "";
+    viewer.append(img);
+    for (const m of buildMarkers(result)) {
+      const box = document.createElement("div");
+      box.className = `aimg-box ${m.cls}`;
+      box.style.left = `${m.region.x * 100}%`;
+      box.style.top = `${m.region.y * 100}%`;
+      box.style.width = `${m.region.w * 100}%`;
+      box.style.height = `${m.region.h * 100}%`;
+      const num = document.createElement("span");
+      num.className = "aimg-num";
+      num.textContent = String(m.number);
+      box.append(num);
+      viewer.append(box);
+    }
+    container.append(viewer);
+  }
+}
+
+// The same numbers as the boxes. Works with or without an image.
+function renderFindingsList(container, scan) {
+  container.textContent = "";
+  const result = scan.result;
+  if (!result) return;
+  const numbers = new Map(buildMarkers(result).map((m) => [m.id, m.number]));
+  const list = document.createElement("ol");
+  list.className = "aimg-list";
+  const add = (id, cls, title, detail) => {
+    const li = document.createElement("li");
+    const badge = document.createElement("span");
+    badge.className = `aimg-badge ${cls}`;
+    badge.textContent = numbers.has(id) ? String(numbers.get(id)) : "•";
+    const strong = document.createElement("strong");
+    strong.textContent = title;
+    li.append(badge, strong, document.createTextNode(` ${detail}`));
+    list.append(li);
+  };
+  for (const f of result.findings) add(f.id, COLORS[f.severity] ?? "sev-info", f.title, f.detail);
+  for (const c of result.document_checks.filter((c) => c.status === "FAIL")) {
+    add(c.id, "sev-high", c.description, `Expected ${c.expected ?? "?"}, found ${c.found ?? "?"}.`);
+  }
+  container.append(list);
+}
+```
+
+## React
+
+`RegionOverlay` applies the same rule in a `buildMarkers(result)` helper. The hovered or active box gets a thicker border and a 16% fill. The number badge is offset by the border width, so it stays on the box's corner when the border changes. Each box is a button that calls `onSelect`. Use `numberById` to show the same numbers in your list of findings and checks.
+
+```tsx RegionOverlay.tsx
+import { useState } from "react";
+
+type Region = { x: number; y: number; w: number; h: number };
+type Finding = { id: string; category: string; severity: "HIGH" | "MEDIUM" | "LOW" | "INFO"; title: string; region: Region | null };
+type DocumentCheck = { id: string; status: "PASS" | "FAIL" | "NOT_CHECKABLE"; description: string; region: Region | null };
+type ForensicsV1 = { findings: Finding[]; document_checks: DocumentCheck[] };
+type Scan = { preview_url: string | null; image_expired: boolean; result: ForensicsV1 | null };
+
+const COLORS = { HIGH: "#c42b2b", MEDIUM: "#d98a00", LOW: "#1e7fe0", INFO: "#6b7280" };
+type Marker = { id: string; number: number; title: string; region: Region; color: string };
+
+export function buildMarkers(result: ForensicsV1) {
+  const found = result.findings
+    .filter((f) => f.region && f.category !== "AUTHENTIC_SIGNAL" && f.category !== "DOCUMENT_INCONSISTENCY")
+    .map((f) => ({ id: f.id, title: f.title, region: f.region as Region, color: COLORS[f.severity] ?? COLORS.INFO }));
+  const failed = result.document_checks
+    .filter((c) => c.region && c.status === "FAIL")
+    .map((c) => ({ id: c.id, title: c.description, region: c.region as Region, color: COLORS.HIGH }));
+  const markers: Marker[] = [...found, ...failed].map((m, i) => ({ ...m, number: i + 1 }));
+  const numberById: Record<string, number> = Object.fromEntries(markers.map((m) => [m.id, m.number]));
+  return { markers, numberById };
+}
+
+export function RegionOverlay({ scan, activeId, onSelect }: { scan: Scan; activeId?: string; onSelect?: (id: string) => void }) {
+  const [hoverId, setHoverId] = useState<string | undefined>();
+  if (!scan.result || !scan.preview_url || scan.image_expired) return null;
+  const { markers } = buildMarkers(scan.result);
+  return (
+    <div style={{ position: "relative", display: "inline-block", maxWidth: "100%" }}>
+      <img src={scan.preview_url} alt="" style={{ display: "block", maxWidth: "100%", height: "auto" }} />
+      {markers.map((m) => {
+        const on = m.id === activeId || m.id === hoverId;
+        const border = on ? 4 : 2;
+        return (
+          <button
+            key={m.id}
+            type="button"
+            aria-label={`Region ${m.number}: ${m.title}`}
+            onClick={() => onSelect?.(m.id)}
+            onMouseEnter={() => setHoverId(m.id)}
+            onMouseLeave={() => setHoverId(undefined)}
+            style={{
+              position: "absolute",
+              left: `${m.region.x * 100}%`,
+              top: `${m.region.y * 100}%`,
+              width: `${m.region.w * 100}%`,
+              height: `${m.region.h * 100}%`,
+              padding: 0,
+              cursor: "pointer",
+              border: `${border}px solid ${m.color}`,
+              borderRadius: 4,
+              background: on ? `${m.color}29` : "transparent",
+              boxShadow: "0 0 0 1px rgba(0,0,0,.3)",
+            }}
+          >
+            <span style={{ position: "absolute", top: -11 - border, left: -11 - border, width: 22, height: 22, borderRadius: "50%", background: m.color, color: "#fff", font: "600 11px/22px system-ui", textAlign: "center" }}>
+              {m.number}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+```
+
+Pass the scan object you fetched from your backend.
+
+```tsx
+<RegionOverlay scan={scan} activeId={activeId} onSelect={setActiveId} />
+```
