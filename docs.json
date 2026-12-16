@@ -23,6 +23,7 @@
               "introduction",
               "quickstart",
               "authentication",
+              "client-credentials",
               "services",
               "sandbox",
               "changelog"
