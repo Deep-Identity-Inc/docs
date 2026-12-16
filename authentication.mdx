@@ -3,32 +3,39 @@ title: API Authentication
 description: Learn how to authenticate with the deepidv API
 ---
 
-> deepidv uses API keys to authenticate every request. Pass your secret key via HTTP header — missing or invalid keys return a 401 error.
+> deepidv supports two ways to authenticate server-side requests: **API keys** and **client credentials (OAuth 2.0)**. We recommend client credentials for production.
 
-## Finding Your API Key
+Both methods use the same base URL, endpoints, rate limits and responses, and you can use both in the same organization. They differ in what you send and how a leaked credential is contained.
 
-In deepidv, API keys are scoped to your **Organization**. Your organization is the workspace where your team manages workflows, verification sessions, and billing.
+---
 
-An API key is generated when you first create your organization. To find or regenerate your key:
+## Choose a method
 
-<Steps>
-  <Step title="Log in to the Admin Console">
-    Go to the [**deepidv Admin Console**](https://app.deepidv.com) and sign in.
-  </Step>
+| | API key | Client credentials (OAuth 2.0) |
+| --- | --- | --- |
+| **What you send** | The key, in `x-api-key`, on every request | The client secret only to `/oauth/token`, then a bearer token on API calls |
+| **Lifetime** | Valid until you delete the key | Each access token expires after 60 minutes |
+| **If it leaks** | Works until you delete the key | A leaked token stops working within 60 minutes; revoke the client to stop new ones |
+| **Rotation** | Create a new key, deploy it, delete the old one | Up to two active secrets per client, rotated from the client's page |
+| **Setup effort** | Copy the key and send it | Request a token, and a new one before it expires |
 
-  <Step title="Open API Keys">
-    Navigate to [**Settings → API Keys**](https://app.deepidv.com/dashboard/api/api-keys) in the sidebar.
-  </Step>
+<CardGroup cols={2}>
+  <Card title="Client credentials (recommended for production)" icon="shield-check" href="/client-credentials">
+    - Production backends and services
+    - One client per integration, partner or environment, each revocable on its own
+    - Teams with secret rotation or compliance requirements
+    - Platforms with built-in OAuth 2.0 client credentials support
+  </Card>
 
-  <Step title="Copy your key">
-    Your **API Key** will be displayed here. Click to copy it.
-  </Step>
-</Steps>
+  <Card title="API key" icon="key" href="#api-keys">
+    - Getting started and trying the API
+    - Prototypes, internal tools and one-off scripts
+    - Quick tests against the [sandbox](/sandbox)
+  </Card>
+</CardGroup>
 
 <Warning>
-  **Your API key is a secret — treat it like a password.**
-
-  It grants full access to the API on behalf of your organization. Never expose it in frontend code, public repositories, or client-side bundles. Always keep it server-side only.
+  **Both are server-side secrets.** Never put an API key, client secret or access token in frontend code, a mobile app, a public repository or a client-side bundle. For browser and mobile flows, use [Embedded Verify](/integrate/web-embed) or the mobile SDKs' [proxy mode](/integrate/sdks/ios/proxy-mode), where your backend holds the credential.
 </Warning>
 
 ---
@@ -45,9 +52,61 @@ Every endpoint is prefixed with `/v1` — for example, `https://api.deepidv.com/
 
 ---
 
-## Making Authenticated Requests
+## Client credentials
 
-Include your secret API key in the `x-api-key` HTTP header with every request.
+An organization admin creates an API client in the Admin Console. Your backend exchanges the client ID and secret for an access token, then sends the token as a bearer token on each request:
+
+<CodeGroup>
+
+```bash Request a token
+curl -X POST https://api.deepidv.com/oauth/token \
+  -u "YOUR_CLIENT_ID:YOUR_CLIENT_SECRET" \
+  -H "Content-Type: application/x-www-form-urlencoded" \
+  -d "grant_type=client_credentials"
+```
+
+```bash Call the API
+curl https://api.deepidv.com/v1/sessions \
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN"
+```
+
+</CodeGroup>
+
+Reuse the token until shortly before it expires, then request a new one. See [Client Credentials (OAuth 2.0)](/client-credentials) for creating a client, rotating secrets, revoking a client and the token endpoint's errors.
+
+---
+
+## API keys
+
+In deepidv, API keys are scoped to your **Organization**. Your organization is the workspace where your team manages workflows, verification sessions, and billing. An organization can have several API keys, so each integration can have its own.
+
+### Finding your API key
+
+An API key is generated when you first create your organization. To find it or create another:
+
+<Steps>
+  <Step title="Log in to the Admin Console">
+    Go to the [**deepidv Admin Console**](https://app.deepidv.com) and sign in.
+  </Step>
+
+  <Step title="Open API Keys">
+    Navigate to [**Developer Tools → API Keys**](https://app.deepidv.com/dashboard/developer-tools/api-keys) in the sidebar.
+  </Step>
+
+  <Step title="Copy your key">
+    Copy an existing key, or click **New API key** to create one. Until your organization has live API access, use the **Sandbox API Key** card instead.
+  </Step>
+</Steps>
+
+<Warning>
+  **Your API key is a secret — treat it like a password.**
+
+  It grants full access to the API on behalf of your organization. Keep it server-side only.
+</Warning>
+
+### Making authenticated requests
+
+Include your API key in the `x-api-key` HTTP header with every request.
 
 Here's an example of an authenticated request to the `Create Session` endpoint:
 
@@ -64,13 +123,15 @@ curl -X POST https://api.deepidv.com/v1/sessions \
   }'
 ```
 
-deepidv validates your API key using HMAC SHA256 to authenticate the request and identify your organization.
+<Note>
+  If a request carries both `x-api-key` and a bearer token, the API key is used and the token is ignored. Send one or the other.
+</Note>
 
 ---
 
 ## Rate Limits
 
-The API enforces rate limits to ensure fair usage and platform stability:
+The API enforces rate limits to ensure fair usage and platform stability. Each API key and each API client has its own limits:
 
 | Limit | Value |
 | --- | --- |
@@ -84,21 +145,22 @@ If you exceed these limits, the API returns a `429 Too Many Requests` response. 
 
 ## Error Handling
 
-If your API key is missing or invalid, the API returns a `401 Unauthorized` response:
+Authentication errors on `/v1` endpoints return one of these responses:
 
-```json
-{
-  "detail": "Invalid or missing API key"
-}
-```
+| Status | Body | Meaning |
+| --- | --- | --- |
+| **401** | `{"error":"Unauthorized"}` | No credential was sent, or the access token is malformed, expired or not issued by deepidv |
+| **401** | `{"error":"invalid_token"}` | The access token's API client was revoked or disabled |
+| **401** | `{"error":"Invalid API key."}` | Rare: the API key is no longer on record |
+| **402** | Varies by endpoint | Insufficient token balance in your organization |
+| **403** | `{"message":"Forbidden"}` | The `x-api-key` value is not a valid API key |
+| **403** | `{"error":"Forbidden Access."}` | Your organization, or the user who created the key or client, is not active |
+| **403** | `{"error":"Live API access is not enabled for this organization","code":"LIVE_API_ACCESS_REQUIRED"}` | A live key or client was used, but your organization does not have live API access yet |
+| **429** | Varies by method | Rate limit or daily quota exceeded — back off and retry |
 
-| Status Code | Meaning |
-| --- | --- |
-| **401** | API key is invalid or revoked |
-| **402** | Insufficient token balance in your organization |
-| **403** | `x-api-key` header is missing, or the key does not have access to the requested resource |
-| **429** | Rate limit exceeded — back off and retry |
+Errors from the token endpoint, `POST /oauth/token`, are listed on the [Client Credentials](/client-credentials#errors) page.
 
 <Tip>
-  If you receive a `401` error, double-check that you're using the correct API key for your organization and that it hasn't been regenerated since you last copied it.
+  - **API key:** if you get a `403` or `401`, check that you copied the full key and that it hasn't been deleted.
+  - **Access token:** if you get a `401`, request a new token. If that fails with `invalid_client`, check the client ID and secret, and that the client hasn't been revoked.
 </Tip>
