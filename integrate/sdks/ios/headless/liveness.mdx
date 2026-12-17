@@ -1,47 +1,59 @@
 ---
 title: Liveness with your own camera
-description: "Run deepidv's movement liveness check from your own camera screen: faceProbe to time the capture, checkMovementLiveness to score it, and an optional replay clip."
+description: "Run deepidv's movement liveness check from your own camera screen: faceProbe to start the capture, four frames on a timer, checkMovementLiveness to score them, and an optional replay clip."
 ---
 
-If you must keep your own camera screen, you can still run deepidv's **movement** liveness check. You capture frames as the user moves closer; deepidv scores them.
+If you must keep your own camera screen, you can still run deepidv's **movement** liveness check. Once the face is centered, you take frames on a timer while the user moves closer; deepidv scores them.
 
 <Info>
   The light challenge (flashing colors) needs the SDK's own screen. If the workflow step is set to it, `checkMovementLiveness` throws `.validation`. Use [`CustomFaceLivenessView`](/integrate/sdks/ios/face-liveness) instead.
 </Info>
 
-## 1. Time the capture with `faceProbe`
+## 1. Wait for a centered face with `faceProbe`
 
-`faceProbe` reads one camera frame on the device (no network) and tells you where the face is.
+`faceProbe` reads one camera frame on the device (no network) and tells you where the face is. Use it to decide when to **start**, not when to take each frame.
 
 ```swift
 let probe = client.faceProbe(pixelBuffer)   // CVPixelBuffer from your AVCaptureVideoDataOutput
 
 if probe.faceCount != 1 {
     show("Only your face, please")
-} else if probe.centerOffset > FaceProbe.centeredMaxOffset {
-    show("Center your face")
-} else if probe.widthRatio < FaceProbe.centeredMinWidth {
-    show("Move closer")
+} else if probe.widthRatio > 0.40 {
+    show("Move back a little")             // no room left to move closer
+} else if probe.centerOffset > FaceProbe.centeredMaxOffset
+            || probe.widthRatio < FaceProbe.centeredMinWidth {
+    show("Fit your face in the circle")
 } else {
-    // Centered and close enough: capture frames as widthRatio rises
-    // toward FaceProbe.closeTargetWidth.
+    // Ready. Once this has held for about a second, start the timed capture.
 }
 ```
 
+Start when there is exactly one face, centered, between `FaceProbe.centeredMinWidth` and about `0.40` wide, held for about a second. A face that starts closer than that has no room left to approach.
+
 | Property | Meaning |
 |---|---|
-| `faceCount` | Faces in the frame. Capture only with exactly 1. |
+| `faceCount` | Faces in the frame. Start only with exactly 1. |
 | `widthRatio` | Face width ÷ frame width, 0 to 1. Larger is closer. |
 | `centerOffset` | Distance of the face from the center, 0 to 1. 0 is centered. |
 | `FaceProbe.centeredMaxOffset` | `0.20`: at or below counts as centered. |
 | `FaceProbe.centeredMinWidth` | `0.25`: close enough to start the move-closer capture. |
-| `FaceProbe.closeTargetWidth` | `0.55`: fully close. |
+| `FaceProbe.closeTargetWidth` | `0.55`: roughly where a good approach ends. Use it for a "closer" meter in your UI, not to time the capture. |
 
-## 2. Score it with `checkMovementLiveness`
+## 2. Take the frames on a timer
+
+Prompt the user to slowly move closer, and take **four frames evenly spaced over about four seconds**, whatever the face is doing. This matches the SDK's own screen and the web flow.
+
+- Take the first frame when the capture starts, then each one about 1.33 s after the **previous** one. Spacing from the previous frame, rather than from the start, keeps a stalled camera from bunching frames together.
+- Show the time left, so the user knows how long to keep moving.
+- Don't take frames when `widthRatio` crosses thresholds. When closeness jumps between camera frames, several thresholds fire at once, the frames come out nearly identical, and deepidv sees no approach.
+
+deepidv passes the movement when the face in the last frames is clearly larger (about 1.15×) than in the first.
+
+## 3. Score it with `checkMovementLiveness`
 
 ```swift
 let recorder = client.makeMovementReplayRecorder()   // optional
-// For every camera frame: recorder.append(pixelBuffer)
+// For every camera frame while capturing: recorder.append(pixelBuffer)
 
 let result = try await client.checkMovementLiveness(
     sessionID: sessionID,          // a workflow session at its face liveness step
